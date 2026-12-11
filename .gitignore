@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+venv/
+.venv/
+*.egg-info/
+dist/
+build/
+
+# Editors / OS
+.vscode/
+.claude/
+.DS_Store
+
+# Secrets
+.env
+
+# Private trading data: never commit
+trades_*.json
+data/trades/
+data/processed/
+data/reference/
+data/app/watchlist.json
+
+# Market data and generated files (rebuild locally)
+data/cache/
+data/raw/
+outputs/
+reports/
+*.parquet
+
+# Personal notebooks with outputs
+notebooks/
+
+# Finder aliases
+*alias

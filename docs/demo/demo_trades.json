@@ -1,0 +1,175 @@
+[
+ {
+  "id": "demo-1",
+  "market": "stocks",
+  "symbol": "ETERNAL",
+  "setup": "breakout",
+  "direction": "long",
+  "status": "closed",
+  "trade_type": "equity",
+  "stop_loss": "",
+  "notes": "Demo trade (fictional)",
+  "buy_legs": [
+   {
+    "date": "2026-09-22",
+    "time": "10:15",
+    "price": 342.0,
+    "quantity": 40,
+    "charges": 15
+   },
+   {
+    "date": "2026-10-27",
+    "time": "10:15",
+    "price": 331.0,
+    "quantity": 40,
+    "charges": 15
+   }
+  ],
+  "sell_legs": [
+   {
+    "date": "2026-11-25",
+    "time": "10:15",
+    "price": 371.7,
+    "quantity": 80,
+    "charges": 15
+   }
+  ]
+ },
+ {
+  "id": "demo-2",
+  "market": "stocks",
+  "symbol": "HAL",
+  "setup": "cup-handle",
+  "direction": "long",
+  "status": "open",
+  "trade_type": "equity",
+  "stop_loss": "",
+  "notes": "Demo trade (fictional)",
+  "buy_legs": [
+   {
+    "date": "2026-11-03",
+    "time": "10:15",
+    "price": 4958.6,
+    "quantity": 5,
+    "charges": 15
+   }
+  ],
+  "sell_legs": []
+ },
+ {
+  "id": "demo-3",
+  "market": "stocks",
+  "symbol": "MCX",
+  "setup": "breakout",
+  "direction": "long",
+  "status": "closed",
+  "trade_type": "equity",
+  "stop_loss": "",
+  "notes": "Demo trade (fictional)",
+  "buy_legs": [
+   {
+    "date": "2026-09-24",
+    "time": "10:15",
+    "price": 3427.7,
+    "quantity": 8,
+    "charges": 15
+   }
+  ],
+  "sell_legs": [
+   {
+    "date": "2026-10-06",
+    "time": "10:15",
+    "price": 3310.0,
+    "quantity": 8,
+    "charges": 15
+   }
+  ]
+ },
+ {
+  "id": "demo-4",
+  "market": "stocks",
+  "symbol": "COFORGE",
+  "setup": "pullback",
+  "direction": "long",
+  "status": "closed",
+  "trade_type": "equity",
+  "stop_loss": "",
+  "notes": "Demo trade (fictional)",
+  "buy_legs": [
+   {
+    "date": "2026-10-13",
+    "time": "10:15",
+    "price": 1929.0,
+    "quantity": 12,
+    "charges": 15
+   }
+  ],
+  "sell_legs": [
+   {
+    "date": "2026-11-18",
+    "time": "10:15",
+    "price": 2049.0,
+    "quantity": 12,
+    "charges": 15
+   }
+  ]
+ },
+ {
+  "id": "demo-5",
+  "market": "crypto",
+  "symbol": "BTCUSDT",
+  "setup": "breakdown",
+  "direction": "short",
+  "status": "closed",
+  "trade_type": "futures",
+  "stop_loss": "",
+  "notes": "Demo trade (fictional)",
+  "buy_legs": [
+   {
+    "date": "2026-07-08",
+    "time": "10:15",
+    "price": 62290.0,
+    "quantity": 0.01,
+    "charges": 0.2
+   }
+  ],
+  "sell_legs": [
+   {
+    "date": "2026-06-17",
+    "time": "10:15",
+    "price": 64509.4,
+    "quantity": 0.01,
+    "charges": 0.2
+   }
+  ]
+ },
+ {
+  "id": "demo-6",
+  "market": "crypto",
+  "symbol": "ETHUSDT",
+  "setup": "cup-handle",
+  "direction": "long",
+  "status": "closed",
+  "trade_type": "futures",
+  "stop_loss": "",
+  "notes": "Demo trade (fictional)",
+  "buy_legs": [
+   {
+    "date": "2026-07-10",
+    "time": "10:15",
+    "price": 1796.85,
+    "quantity": 0.5,
+    "charges": 0.2
+   }
+  ],
+  "sell_legs": [
+   {
+    "date": "2026-07-28",
+    "time": "10:15",
+    "price": 1922.23,
+    "quantity": 0.5,
+    "charges": 0.2
+   }
+  ]
+ }
+]

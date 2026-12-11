@@ -1,0 +1,9 @@
+pandas>=2.0
+matplotlib>=3.6
+mplfinance>=0.12.9b0
+openpyxl
+python-dotenv
+pytest
+pyarrow
+fastapi
+uvicorn

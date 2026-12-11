@@ -1,0 +1,20 @@
+[tool.poetry]
+name = 'tradelens'
+version = '0.1.0'
+description = 'Local chart app for reviewing trades on MarketSmith-style charts'
+authors = ['Kushal K R']
+
+[tool.poetry.dependencies]
+python = '^3.10'
+pandas = '*'
+matplotlib = '*'
+openpyxl = '*'
+pyarrow = '*'
+mplfinance = '*'
+fastapi = '*'
+uvicorn = '*'
+python-dotenv = '*'
+
+[build-system]
+requires = ['poetry-core']
+build-backend = 'poetry.core.masonry.api'
