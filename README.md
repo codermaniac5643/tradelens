@@ -147,6 +147,16 @@ PYTHONPATH=src .venv/bin/python -m post_analysis.app.refresh refresh            
 PYTHONPATH=src .venv/bin/python -m post_analysis.app.refresh refresh --dry-run   # show what would be fetched
 ```
 
+To run it automatically on macOS every evening, install the launchd job. It needs no admin rights, and if the Mac is asleep at that time it runs when the Mac wakes:
+
+```bash
+scripts/install_daily_refresh.sh            # every day at 18:30 local time
+scripts/install_daily_refresh.sh 19 15      # or pick a time
+scripts/install_daily_refresh.sh --remove   # uninstall
+```
+
+Each scheduled run appends a summary to `data/cache/refresh.log`. The job starts Python directly: if macOS asks whether Python may access the folder the project lives in (for example Desktop), allow it.
+
 The *Refresh data* button in the app runs the same update. Only public data goes to Upstox and Binance: instrument keys or symbols, and dates. If the last cached close disagrees with the fetched one, for example after an unadjusted split, that symbol is skipped and reported instead of merged. If the network is down, the run stops after two failures instead of hanging.
 
 The `UPSTOX_ACCESS_TOKEN` environment variable is optional: it is only used if Upstox ever requires login for historical candles.

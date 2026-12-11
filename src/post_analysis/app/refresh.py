@@ -209,6 +209,7 @@ def main(argv=None) -> int:
     r.add_argument("--trades-json", action="append", help="trade journal JSON whose symbols should be refreshed")
     r.add_argument("--all-symbols", action="store_true", help="every cached symbol (slow)")
     r.add_argument("--dry-run", action="store_true")
+    r.add_argument("--log", action="store_true", help="also append a summary to data/cache/refresh.log (scheduled runs)")
     a = sub.add_parser("add-crypto", help="download full daily history for new crypto pairs from Binance (e.g. BTCUSDT)")
     a.add_argument("symbols", nargs="+")
     a.add_argument("--start", default="2023-01-01")
@@ -232,7 +233,12 @@ def main(argv=None) -> int:
     except RefreshBusy as e:
         print(f"Skipped: {e}", file=sys.stderr)
         return 2
-    print(json.dumps({k: v for k, v in report.items() if not k.endswith("_problems") or v}, indent=1, default=str))
+    text = json.dumps({k: v for k, v in report.items() if not k.endswith("_problems") or v}, indent=1, default=str)
+    print(text)
+    if getattr(args, "log", False):
+        log = C.CACHE_DIR / "refresh.log"
+        lines = (log.read_text().splitlines() if log.exists() else [])[-2000:]
+        log.write_text("\n".join(lines + [f"=== {datetime.now():%Y-%m-%d %H:%M:%S}", text]) + "\n")
     return 0
 
 
