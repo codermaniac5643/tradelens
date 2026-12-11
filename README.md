@@ -28,6 +28,9 @@ It runs on your own machine at `http://127.0.0.1:8000`. Your trade journal never
   - One search box covers every NSE stock and crypto pair; press `/` to focus it.
   - An automatic *Traded* list, plus your own lists.
   - ◀ ▶ or the ↑ ↓ keys step through the selected list.
+- **Screener list:** point the app at your screener's output (Excel or CSV, one row per stock) and it becomes a *Screener (auto)* list in the sidebar.
+  - Each row shows its RS rating, ▲ when the RS line is at a new high and ● for a strong blue dot; hover a row to see every column.
+  - The file is re-read whenever it changes, its stocks are included in *Refresh data*, and the export dialog has a *Screener* preset.
 - **Daily, weekly and monthly views:** arrows land on the bar that contains the trade date.
 - **Print and export:**
   - *Print A4* opens a one-page A4 landscape PDF of the chart you are looking at.
@@ -96,6 +99,16 @@ Click *Import trades…* and choose `docs/demo/demo_trades.json`. Or copy it int
 TRADELENS_TRADES_DIR=/tmp/tradelens-demo TRADELENS_NO_AUTOIMPORT=1 PYTHONPATH=src .venv/bin/python -m post_analysis.app
 ```
 
+## Screener file
+
+Choose *Screener (auto)* in the sidebar and click *Set screener file…*, then paste the path. A macOS Finder alias works too. Or set it before starting the app:
+
+```bash
+export TRADELENS_SCREENER=/path/to/Screened_Stocks.xlsx
+```
+
+The first column named `Symbol`, `Ticker`, `Stock` or `Name` holds the stock; TradingView-style trailing commas and `NSE:` prefixes are removed. Every other column is shown in the row tooltip. The columns `RS_Rating`, `Strong_Blue_Dot` and `RS_At_New_High` also get badges in the list. The path is saved in `data/app/settings.json`, which is git-ignored, and the app only ever reads the file.
+
 ## Trade journal format
 
 The journal is a JSON list of trades. Fields the app does not use are ignored. Numbers may be written as numbers or strings, so `"6.0000"` and `6` both work, and `""` means empty.
@@ -157,6 +170,7 @@ src/post_analysis/
     series.py            bars + indicators + benchmark + RS for one symbol (D/W/M)
     trades.py            journal import, P&L, markers, warnings
     watchlists.py        saved watchlists
+    screener.py          screener Excel/CSV -> sidebar list
     export.py            A4/PDF/JPG/PNG rendering, bulk ZIP / combined PDF
     market_data.py       parquet cache, NSE backup reader, symbol resolution
     adjust.py            split/bonus adjustment from NSE corporate actions

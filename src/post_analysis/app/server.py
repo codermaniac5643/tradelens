@@ -14,7 +14,7 @@ from .. import indicators as ind
 from . import market_data as md
 import threading
 
-from . import export, refresh, series, trades, watchlists
+from . import export, refresh, screener, series, trades, watchlists
 
 WEB_DIR = Path(C.PROJECT_ROOT) / "web"
 MARKETS = ("stocks", "crypto")
@@ -38,7 +38,7 @@ def _check(market: str, symbol: str) -> None:
         raise HTTPException(404, f"no data for {symbol}")
 
 
-BUILD = "m6-crypto"
+BUILD = "m7-screener"
 
 
 @app.get("/api/version")
@@ -61,6 +61,26 @@ def search(q: str = "", limit: int = Query(15, ge=1, le=50)) -> list[dict]:
                 hits.append((rank, mi, sym, market, m.get("last")))
     hits.sort()
     return [{"market": mk, "symbol": s, "last": last} for _, _, s, mk, last in hits[:limit]]
+
+
+@app.get("/api/screener")
+def get_screener() -> dict:
+    try:
+        return screener.load()
+    except Exception as e:  # unreadable sheet: show the reason in the UI
+        return {"configured": True, "error": str(e)}
+
+
+@app.put("/api/screener")
+async def set_screener(request: Request) -> dict:
+    """Body: {"path": "/path/to/Screened_Stocks.xlsx"} (a Finder alias is fine). Only that one file is read."""
+    try:
+        body = await request.json()
+        return screener.set_path(str(body.get("path", "")))
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from None
+    except Exception as e:
+        raise HTTPException(400, f"could not read the sheet: {e}") from None
 
 
 @app.get("/api/watchlists")

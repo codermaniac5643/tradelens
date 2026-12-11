@@ -316,7 +316,8 @@ async function load() {
     setData();
     renderTrades();
     renderChips();
-    $("status").textContent = `data to ${P.lastDate} · ${P.time.length} ${TF_NAME[state.tf].toLowerCase()} bars`;
+    const sr = typeof screenerRow === "function" && SCR.rows ? screenerRow(P.market, P.symbol) : null;
+    $("status").textContent = `data to ${P.lastDate} · ${P.time.length} ${TF_NAME[state.tf].toLowerCase()} bars` + (sr && sr.values.RS_Rating !== undefined ? ` · screener RS ${sr.values.RS_Rating}` : "");
     localStorage.setItem("chart.state", JSON.stringify(state));
   } catch (e) {
     if (mine !== loadSeq) return;
@@ -388,14 +389,42 @@ function initSearch() {
 }
 
 // ---------- watchlists ----------
-const TRADED = "Traded (auto)";
+const TRADED = "Traded (auto)", SCREENER = "Screener (auto)";
+let SCR = { configured: false, rows: [] };
+const isAuto = (n) => n === TRADED || n === SCREENER;
 let WL = { lists: {} }, listName = localStorage.getItem("chart.list") || TRADED;
 
 async function loadWatchlists() {
   try { WL = await api("/api/watchlists"); } catch (e) { WL = { lists: { "My list": [] } }; }
-  if (listName !== TRADED && !WL.lists[listName]) listName = TRADED;
+  if (!isAuto(listName) && !WL.lists[listName]) listName = TRADED;
   renderSide();
 }
+async function loadScreener() {
+  try { SCR = await api("/api/screener"); } catch (e) { SCR = { configured: true, error: String(e.message || e), rows: [] }; }
+  SCR.rows = SCR.rows || [];
+  renderSide();
+}
+function screenerItems() {
+  return SCR.rows.filter((r) => r.ticker).map((r) => ({ market: r.market, symbol: r.ticker, values: r.values }));
+}
+const screenerRow = (market, symbol) => SCR.rows.find((r) => r.market === market && r.ticker === symbol);
+async function setScreenerFile() {
+  const path = (prompt("Path to the screener Excel/CSV file (a Finder alias is fine):", SCR.path || "") || "").trim();
+  if (!path) return;
+  const r = await fetch("/api/screener", { method: "PUT", body: JSON.stringify({ path }) });
+  const data = await r.json();
+  if (!r.ok) return toast("Screener: " + (data.detail || r.statusText), 9000);
+  SCR = data; SCR.rows = SCR.rows || []; listName = SCREENER; localStorage.setItem("chart.list", listName); renderSide();
+  toast(`Screener loaded: ${SCR.rows.length} stocks from ${SCR.file}`, 5000);
+}
+function scrBadge(v) {
+  if (!v) return "";
+  const rs = v.RS_Rating ?? v.rs_rating ?? v["RS Rating"];
+  return (v.Strong_Blue_Dot ? '<span class="bdot" title="Strong blue dot">●</span>' : "")
+    + (v.RS_At_New_High ? '<span class="rsnh" title="RS line at new high">▲</span>' : "")
+    + (rs !== undefined && rs !== null ? `<span class="rs" title="RS Rating">${esc(rs)}</span>` : "");
+}
+const scrTitle = (v) => (v ? Object.entries(v).map(([k, x]) => `${k}: ${typeof x === "number" ? +x.toFixed(2) : x}`).join("\n") : "");
 async function saveWatchlists() {
   const r = await fetch("/api/watchlists", { method: "PUT", body: JSON.stringify(WL) });
   const data = await r.json();
@@ -407,18 +436,24 @@ function tradedItems() {
   for (const t of TRADES) if (t.ticker) { const k = t.market + "|" + t.ticker; seen.set(k, { market: t.market, symbol: t.ticker, open: (seen.get(k)?.open) || t.is_open }); }
   return [...seen.values()].sort((a, b) => a.symbol.localeCompare(b.symbol));
 }
-const currentItems = () => (listName === TRADED ? tradedItems() : WL.lists[listName] || []);
-const inList = () => listName !== TRADED && currentItems().some((i) => i.market === state.market && i.symbol === state.symbol);
+const currentItems = () => (listName === TRADED ? tradedItems() : listName === SCREENER ? screenerItems() : WL.lists[listName] || []);
+const inList = () => !isAuto(listName) && currentItems().some((i) => i.market === state.market && i.symbol === state.symbol);
 
 function renderSide() {
   const sel = $("listSel");
-  sel.innerHTML = [TRADED, ...Object.keys(WL.lists)].map((n) => `<option ${n === listName ? "selected" : ""}>${esc(n)}</option>`).join("");
-  const auto = listName === TRADED;
+  sel.innerHTML = [TRADED, SCREENER, ...Object.keys(WL.lists)].map((n) => `<option ${n === listName ? "selected" : ""}>${esc(n)}</option>`).join("");
+  const auto = isAuto(listName), scr = listName === SCREENER;
   $("listRename").disabled = $("listDel").disabled = auto;
   const items = currentItems();
-  $("listItems").innerHTML = items.length ? items.map((i, k) =>
-    `<div data-k="${k}" class="${i.market === state.market && i.symbol === state.symbol ? "cur" : ""}"><span class="sym">${i.open ? '<span class="dot" title="open position">●</span>' : ""}${esc(i.symbol)}${i.market === "crypto" ? " <small>crypto</small>" : ""}</span>${auto ? "" : '<span class="x" title="remove">×</span>'}</div>`).join("")
-    : `<span class="empty">${auto ? "Import trades to fill this list." : "Empty. Search a symbol and press ☆ to add it."}</span>`;
+  const scrHead = !scr ? "" : SCR.error ? `<div class="scrinfo err">${esc(SCR.error)} <a href="#" class="scrset">change file</a></div>`
+    : SCR.configured ? `<div class="scrinfo" title="${esc(SCR.path || "")}">${esc(SCR.file || "")} · ${SCR.rows.length} stocks · ${SCR.modified ? new Date(SCR.modified * 1000).toLocaleDateString() : ""} <a href="#" class="scrset">change</a></div>`
+    : `<div class="scrinfo"><a href="#" class="scrset">Set screener file…</a></div>`;
+  const empty = scr ? (SCR.configured ? "No stocks in the screener file." : "Choose your screener output (Excel/CSV) to list its stocks here.")
+    : auto ? "Import trades to fill this list." : "Empty. Search a symbol and press ☆ to add it.";
+  $("listItems").innerHTML = scrHead + (items.length ? items.map((i, k) =>
+    `<div data-k="${k}" class="${i.market === state.market && i.symbol === state.symbol ? "cur" : ""}" title="${esc(scrTitle(i.values))}"><span class="sym">${i.open ? '<span class="dot" title="open position">●</span>' : ""}${esc(i.symbol)}${i.market === "crypto" ? " <small>crypto</small>" : ""}</span>${scrBadge(i.values)}${auto ? "" : '<span class="x" title="remove">×</span>'}</div>`).join("")
+    : `<span class="empty">${empty}</span>`);
+  $("listItems").querySelectorAll(".scrset").forEach((x) => (x.onclick = (e) => { e.preventDefault(); setScreenerFile(); }));
   $("listItems").querySelectorAll("div[data-k]").forEach((d) => {
     const it = items[+d.dataset.k];
     d.onclick = (e) => {
@@ -434,7 +469,7 @@ async function removeFromList(it) {
   await saveWatchlists(); renderSide();
 }
 async function toggleStar() {
-  if (listName === TRADED) { listName = Object.keys(WL.lists)[0] || "My list"; if (!WL.lists[listName]) WL.lists[listName] = []; }
+  if (isAuto(listName)) { listName = Object.keys(WL.lists)[0] || "My list"; if (!WL.lists[listName]) WL.lists[listName] = []; }
   const here = { market: state.market, symbol: state.symbol };
   if (inList()) return removeFromList(here);
   WL.lists[listName].push(here);
@@ -455,12 +490,12 @@ function initWatchlists() {
   $("nextBtn").onclick = () => stepSymbol(1);
   $("listNew").onclick = async () => {
     const name = (prompt("Name of the new watchlist:") || "").trim().slice(0, 40);
-    if (!name || name === TRADED || WL.lists[name]) return name && toast("That name is taken");
+    if (!name || isAuto(name) || WL.lists[name]) return name && toast("That name is taken");
     WL.lists[name] = []; listName = name; localStorage.setItem("chart.list", name); await saveWatchlists(); renderSide();
   };
   $("listRename").onclick = async () => {
     const name = (prompt("Rename watchlist:", listName) || "").trim().slice(0, 40);
-    if (!name || name === listName || name === TRADED || WL.lists[name]) return;
+    if (!name || name === listName || isAuto(name) || WL.lists[name]) return;
     WL.lists = Object.fromEntries(Object.entries(WL.lists).map(([k, v]) => [k === listName ? name : k, v]));
     listName = name; localStorage.setItem("chart.list", name); await saveWatchlists(); renderSide();
   };
@@ -475,6 +510,7 @@ function initWatchlists() {
     if (e.key === "ArrowDown") { e.preventDefault(); stepSymbol(1); } else if (e.key === "ArrowUp") { e.preventDefault(); stepSymbol(-1); }
   });
   loadWatchlists();
+  loadScreener();
 }
 
 // ---------- refresh data ----------
@@ -675,6 +711,7 @@ function xBuildCandidates() {
   const add = (market, symbol, extra = {}) => { const k = market + "|" + symbol; seen.set(k, { ...(seen.get(k) || {}), market, symbol, ...extra }); };
   for (const t of TRADES) if (t.ticker) add(t.market, t.ticker, { traded: true, open: (seen.get(t.market + "|" + t.ticker)?.open) || t.is_open });
   for (const items of Object.values(WL.lists)) for (const it of items) add(it.market, it.symbol, { watch: true });
+  for (const it of screenerItems()) add(it.market, it.symbol, { screener: true });
   if (P) add(P.market, P.symbol);
   xCandidates = [...seen.values()].sort((a, b) => a.symbol.localeCompare(b.symbol));
 }
@@ -695,7 +732,7 @@ function xPreset(p) {
     const shown = !f || c.symbol.includes(f);
     if (p === "none") c.checked = false;
     else if (p === "all") c.checked = shown;
-    else c.checked = p === "traded" ? !!c.traded : p === "open" ? !!c.open : listKeys.has(c.market + "|" + c.symbol);
+    else c.checked = p === "traded" ? !!c.traded : p === "open" ? !!c.open : p === "screener" ? !!c.screener : listKeys.has(c.market + "|" + c.symbol);
   }
   xRenderList();
 }

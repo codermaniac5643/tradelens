@@ -71,8 +71,12 @@ def symbols_from_trades_json(path: Path) -> tuple[list[str], list[str]]:
 
 
 def tracked_stock_symbols(trades_json: list[str] | None = None) -> tuple[list[str], list[str]]:
-    from . import watchlists
+    from . import screener, watchlists
     syms, unmatched = set(watchlists.symbols("stocks")), set()
+    try:                                          # the screener's stocks are refreshed too, so they open up to date
+        syms |= {r["ticker"] for r in screener.load().get("rows", []) if r.get("ticker")}
+    except Exception:
+        pass
     stored = C.TRADES_DIR / "trades.json"
     if stored.exists():                          # normalised store: tickers are already resolved
         for t in json.loads(stored.read_text()).values():

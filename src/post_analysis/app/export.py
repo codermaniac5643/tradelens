@@ -96,7 +96,7 @@ def render(market: str, ticker: str, *, tf: str = "D", start: str | None = None,
     return buf.getvalue()
 
 
-MAX_BULK = 100
+MAX_BULK = 300
 
 
 def window_start(market: str, ticker: str, mode: str, months_before: int) -> str | None:

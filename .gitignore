@@ -22,6 +22,7 @@ data/trades/
 data/processed/
 data/reference/
 data/app/watchlist.json
+data/app/settings.json
 
 # Market data and generated files (rebuild locally)
 data/cache/
