@@ -26,7 +26,7 @@ const DRAW = (() => {
   const FIB_COLORS = ["#787b86", "#f23645", "#ff9800", "#4caf50", "#089981", "#00bcd4", "#787b86", "#2962ff"];
   const DEFAULT_COLOR = { fib: "#787b86", range: "#2962ff", rect: "#2962ff", channel: "#2962ff" };
 
-  let list = [], key = null, tool = "cursor", magnet = false, hideAll = false;
+  let list = [], key = null, tool = "cursor", magnet = false, hideAll = false, onChange = null;
   let selected = null, draft = null, drag = null, hoverId = null;
   let undoStack = [], redoStack = [];
   let prim = null, saveTimer = null, loadSeq = 0;
@@ -287,11 +287,15 @@ const DRAW = (() => {
   const snapshot = () => JSON.stringify(list);
   function pushUndo() { undoStack.push(snapshot()); if (undoStack.length > 100) undoStack.shift(); redoStack = []; }
   function changed() { repaint(); renderBar(); scheduleSave(); }
+  // Never save a symbol whose stored drawings have not been read yet (or failed to read): that would replace
+  // them with whatever is on screen. `loadedKey` is the symbol whose saved drawings are safely in `list`.
+  let loadedKey = null;
   function scheduleSave() {
     const k = key, data = JSON.parse(JSON.stringify(list));
     clearTimeout(saveTimer);
     saveTimer = setTimeout(async () => {
-      if (!k) return;
+      saveTimer = null;
+      if (!k || loadedKey !== k) return;
       const [m, s] = k.split("|");
       try {
         const r = await fetch(`/api/drawings/${m}/${encodeURIComponent(s)}`, { method: "PUT", body: JSON.stringify(data) });
@@ -303,19 +307,27 @@ const DRAW = (() => {
     const k = market + "|" + symbol;
     if (k === key) return;
     flush();
-    key = k; list = []; selected = null; draft = null; undoStack = []; redoStack = [];
+    key = k; loadedKey = null; list = []; selected = null; draft = null; undoStack = []; redoStack = [];
     const mine = ++loadSeq;
     repaint(); renderBar();
-    try {
-      const data = await api(`/api/drawings/${market}/${encodeURIComponent(symbol)}`);
-      if (mine === loadSeq) { list = data; repaint(); }
-    } catch (e) { console.warn("drawings", e); }
+    for (let attempt = 0; attempt < 3 && mine === loadSeq; attempt++) {
+      try {
+        const data = await api(`/api/drawings/${market}/${encodeURIComponent(symbol)}`);
+        if (mine !== loadSeq) return;
+        const drawnMeanwhile = list;                    // anything drawn while the load was in flight is kept too
+        list = [...data, ...drawnMeanwhile.filter((d) => !data.some((x) => x.id === d.id))];
+        loadedKey = k; repaint(); onChange && onChange();
+        if (drawnMeanwhile.length) scheduleSave();
+        return;
+      } catch (e) { console.warn("drawings", e); await new Promise((r) => setTimeout(r, 800 * (attempt + 1))); }
+    }
+    if (mine === loadSeq) toast(`Could not load the saved drawings for ${symbol}. They are untouched on disk; reload to retry.`, 9000);
   }
   function flush() {   // save a pending change right away (before switching symbol)
     if (!saveTimer) return;
     clearTimeout(saveTimer); saveTimer = null;
     const [m, s] = (key || "|").split("|");
-    if (m) fetch(`/api/drawings/${m}/${encodeURIComponent(s)}`, { method: "PUT", body: JSON.stringify(list), keepalive: true });
+    if (m && loadedKey === key) fetch(`/api/drawings/${m}/${encodeURIComponent(s)}`, { method: "PUT", body: JSON.stringify(list), keepalive: true });
   }
   const newId = () => "d" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const sel = () => list.find((d) => d.id === selected);
@@ -438,6 +450,7 @@ const DRAW = (() => {
 
   // ---------- property bar (shown while a drawing is selected) ----------
   function renderBar() {
+    onChange && onChange();
     const bar = $("drawbar"), d = sel();
     if (!d) { bar.hidden = true; return; }
     const isLine = ["trend", "ray", "extended"].includes(d.type);
@@ -497,6 +510,8 @@ const DRAW = (() => {
     addEventListener("mousemove", onMove, true);
     addEventListener("mouseup", onUp, true);
     addEventListener("beforeunload", flush);
+    addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flush(); });
     addEventListener("keydown", (e) => {
       if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName) || !$("dlgOverlay").hidden) return;
       const mod = e.metaKey || e.ctrlKey;
@@ -512,6 +527,16 @@ const DRAW = (() => {
     TOOLS, initToolbar, load, flush, undo, redo, setTool,
     attach(series) { prim = new Primitive(); series.attachPrimitive(prim); },
     repaint, count: () => list.length,
+    // used by the Objects panel
+    on(fn) { onChange = fn; },
+    objects: () => list.map((d) => ({ id: d.id, type: d.type, hidden: !!d.hidden, locked: !!d.locked, selected: d.id === selected, points: d.points, text: d.style?.text || "" })),
+    allHidden: () => hideAll,
+    toggleAllHidden() { hideAll = !hideAll; $("dHide")?.classList.toggle("on", hideAll); selected = null; renderBar(); repaint(); },
+    toggleHidden(id) { const d = list.find((x) => x.id === id); if (!d) return; pushUndo(); d.hidden = !d.hidden; if (d.hidden && selected === id) selected = null; changed(); },
+    toggleLocked(id) { const d = list.find((x) => x.id === id); if (!d) return; pushUndo(); d.locked = !d.locked; changed(); },
+    removeId: (id) => remove(id),
+    clearAll() { if (list.length && confirm(`Remove all ${list.length} drawing(s) on ${state.symbol}?`)) { pushUndo(); list = []; selected = null; changed(); } },
+    select(id) { const d = list.find((x) => x.id === id); if (!d) return; hideAll = false; $("dHide")?.classList.remove("on"); d.hidden = false; selected = id; renderBar(); repaint(); },
     _debug: () => ({ list, selected, tool, key }),
   };
 })();

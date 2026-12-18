@@ -318,15 +318,24 @@ function applyData() {
   placeMarkers();
   updateHeader();
   placeLog();
+  renderHoverBar();
+  updateLegendValues(LAST_HOVER);
 }
+// Re-fit the price axis to the bars now in view. Without this, a price axis the user dragged (or the previous
+// symbol's range) stays in force and the new stock's bars sit off-screen above or below.
+function fitPrice() {
+  const go = () => { try { for (let i = 0; i < chart.panes().length; i++) chart.priceScale("right", i).applyOptions({ autoScale: true }); } catch (e) { /* pane gone */ } };
+  go(); requestAnimationFrame(go);
+}
+const showRange = (r) => { chart.timeScale().setVisibleLogicalRange(r); fitPrice(); };
 function setData() {
   applyData();
   const n = P.time.length;
-  chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - 520), to: n + 3 });
+  showRange({ from: Math.max(0, n - 520), to: n + 3 });
 }
 // Rebuild the chart after a settings / indicator change, keeping the window.
 const applyLayout = () => document.body.classList.toggle("notrades", !SET.show.tradePanel);
-function rebuild() { applyLayout(); buildChart(); if (P && !chart.timeScale().getVisibleLogicalRange()) setData(); }
+function rebuild() { applyLayout(); buildChart(); if (P && !chart.timeScale().getVisibleLogicalRange()) setData(); if (typeof OBJ !== "undefined") OBJ.render(); renderHoverBar(); }
 
 // ---------- legends ----------
 const ctl = (s) => `<em class="ctl"><b data-act="eye" data-id="${s.id}" title="${s.on ? "Hide" : "Show"}">${s.on ? "◉" : "○"}</b>` +
@@ -350,9 +359,10 @@ function buildLegend(a, b) {
       items.push(`<span class="${off}"><i style="border-color:${D.colors.benchmark}"></i>${txt}${ctl(s)}</span>`);
     } else if (s.type === "rs") {
       if (P.benchmark) items.push(`<span class="${off}"><i style="border-color:${D.colors.rs}"></i>Relative Strength${ctl(s)}</span>`);
-    } else items.push(`<span class="${off}"><i style="border-color:${s.colors[T.plots[0].key]}"></i>${esc(studyLabel(s))}${ctl(s)}</span>`);
+    } else items.push(`<span class="${off}" data-sid="${esc(s.id)}"><i style="border-color:${s.colors[T.plots[0].key]}"></i>${esc(studyLabel(s))}<em class="lv"></em>${ctl(s)}</span>`);
   }
   box.innerHTML = items.join("");
+  updateLegendValues(LAST_HOVER);
 }
 let LAST_HOVER = null;
 function renderPaneLegends(i = null) {
@@ -405,28 +415,66 @@ function updateHeader() {
 }
 
 // ---------- crosshair tooltip ----------
-function onCrosshair(p) {
-  const tip = $("tip");
-  const i = P && p.time ? P.time.indexOf(p.time) : -1;
-  if (i !== LAST_HOVER) { LAST_HOVER = i < 0 ? null : i; renderPaneLegends(LAST_HOVER); }
-  if (!P || !p.time || !p.point || p.point.x < 0 || i < 0 || !SET.show.tooltip) { tip.hidden = true; return; }
+// Value of an overlay indicator on bar i, shown inside its legend chip (latest bar when i is null).
+function studyValue(s, i) {
+  const T = STUDY_TYPES[s.type], out = STUDY_OUT[s.id];
+  if (!out || !P) return "";
+  const f = (v) => v === null || v === undefined || Number.isNaN(v) ? "–" : priceText(v);
+  if (s.type === "ma") { const v = out.ma[i]; return `<b>${f(v)}</b>${v ? ` <small>${((P.close[i] / v - 1) * 100).toFixed(1)}%</small>` : ""}`; }
+  return T.plots.map((pl) => `<b style="color:${s.colors[pl.key]}">${f(out[pl.key][i])}</b>`).join(" ");
+}
+function updateLegendValues(i = null) {
+  if (!P) return;
+  const k = i === null || i < 0 || i >= P.time.length ? P.time.length - 1 : i;
+  document.querySelectorAll("#legend [data-sid]").forEach((el) => {
+    const s = STUDIES.find((x) => x.id === el.dataset.sid);
+    const v = el.querySelector(".lv");
+    if (s && v) v.innerHTML = SET.show.tooltip ? studyValue(s, k) : "";
+  });
+}
+// The hover readout for bar i, as pieces (date, OHLC, volume, one entry per overlay indicator, trade legs).
+function hoverParts(i) {
   const prev = i > 0 ? P.close[i - 1] : P.open[i], chg = P.close[i] - prev;
   const col = P.open[i] < P.close[i] ? D.colors.up : D.colors.down;
   const f = (v) => v === null || v === undefined ? "–" : priceText(v);
-  const legs = MARKERS.filter((m) => m.idx === i).map((m) => `<div style="color:${m.side === 'buy' ? D.colors.buy : D.colors.sell}"><b>${m.side.toUpperCase()}</b> ${num(m.qty, 6)} @ ${priceText(m.price)}${m.fut ? ' (FUT)' : ''}</div>`).join("");
+  const legs = MARKERS.filter((m) => m.idx === i).map((m) => `<span style="color:${m.side === 'buy' ? D.colors.buy : D.colors.sell}"><b>${m.side.toUpperCase()}</b> ${num(m.qty, 6)} @ ${priceText(m.price)}${m.fut ? ' (FUT)' : ''}</span>`);
   const rows = STUDIES.filter((s) => STUDY_OUT[s.id] && STUDY_TYPES[s.type].pane === "price").map((s) => {
     const T = STUDY_TYPES[s.type], out = STUDY_OUT[s.id];
     if (s.type === "ma") {
       const v = out.ma[i];
-      return `<div style="color:${s.colors.ma}">${esc(studyLabel(s))}: <b>${f(v)}</b>${v ? ` (${((P.close[i] / v - 1) * 100).toFixed(1)}%)` : ""}</div>`;
+      return `<span style="color:${s.colors.ma}">${esc(studyLabel(s))}: <b>${f(v)}</b>${v ? ` (${((P.close[i] / v - 1) * 100).toFixed(1)}%)` : ""}</span>`;
     }
-    return `<div>${esc(studyLabel(s))}: ${T.plots.map((pl) => `<b style="color:${s.colors[pl.key]}">${f(out[pl.key][i])}</b>`).join(" ")}</div>`;
-  }).join("");
-  tip.innerHTML = `<b>${p.time}</b><br>O ${f(P.open[i])} H ${f(P.high[i])} L ${f(P.low[i])} C <b style="color:${col}">${f(P.close[i])}</b>` +
-    ` <span style="color:${col}">${chg >= 0 ? "+" : ""}${(chg / prev * 100).toFixed(2)}%</span><br>` +
-    `Vol <b>${humanize(P.volume[i], P.kind)}</b>${P.volAvg[i] ? ` (${(P.volume[i] / P.volAvg[i] * 100).toFixed(0)}% of avg)` : ""}${rows}${legs}`;
+    return `<span>${esc(studyLabel(s))}: ${T.plots.map((pl) => `<b style="color:${s.colors[pl.key]}">${f(out[pl.key][i])}</b>`).join(" ")}</span>`;
+  });
+  return {
+    date: P.time[i],
+    ohlc: `<span class="kv">O <b>${f(P.open[i])}</b></span><span class="kv">H <b>${f(P.high[i])}</b></span><span class="kv">L <b>${f(P.low[i])}</b></span><span class="kv">C <b style="color:${col}">${f(P.close[i])}</b></span><span class="kv" style="color:${col}">${chg >= 0 ? "+" : ""}${(chg / prev * 100).toFixed(2)}%</span>`,
+    vol: `Vol <b>${humanize(P.volume[i], P.kind)}</b>${P.volAvg[i] ? ` (${(P.volume[i] / P.volAvg[i] * 100).toFixed(0)}% of avg)` : ""}`,
+    rows, legs,
+  };
+}
+// "Header" mode: the same readout as a slim strip under the header; shows the latest bar when the mouse is off the chart.
+function renderHoverBar(i = null) {
+  const bar = $("hoverbar");
+  if (!bar) return;
+  const on = P && SET.show.tooltip && SET.tipPos === "header";
+  bar.hidden = !on;
+  if (!on) return;
+  const k = i === null || i < 0 || i >= P.time.length ? P.time.length - 1 : i;
+  const h = hoverParts(k);
+  bar.innerHTML = `<b>${h.date}</b><span>${h.ohlc}</span><span>${h.vol}</span>${h.legs.join("")}`;   // indicator values sit in the legend chips
+}
+function onCrosshair(p) {
+  const tip = $("tip");
+  const i = P && p.time ? P.time.indexOf(p.time) : -1;
+  if (i !== LAST_HOVER) { LAST_HOVER = i < 0 ? null : i; renderPaneLegends(LAST_HOVER); updateLegendValues(LAST_HOVER); }
+  const pos = SET.tipPos || "tr";
+  if (pos === "header") { tip.hidden = true; renderHoverBar(P && p.time && p.point && p.point.x >= 0 ? i : null); return; }
+  if (!P || !p.time || !p.point || p.point.x < 0 || i < 0 || !SET.show.tooltip) { tip.hidden = true; return; }
+  const h = hoverParts(i);
+  tip.innerHTML = `<b>${h.date}</b><br>${h.ohlc}<br>${h.vol}${h.rows.map((r) => `<div>${r}</div>`).join("")}${h.legs.map((r) => `<div>${r}</div>`).join("")}`;
   tip.hidden = false;
-  const w = $("chartwrap").clientWidth, pos = SET.tipPos || "tr";
+  const w = $("chartwrap").clientWidth;
   tip.style.right = tip.style.bottom = "auto";
   if (pos === "follow") { tip.style.left = Math.min(p.point.x + 16, w - tip.offsetWidth - 70) + "px"; tip.style.top = "26px"; return; }
   // docked in a corner so it never covers the bars under the cursor
@@ -803,7 +851,7 @@ function zoomToTrade(t) {
   const a = barIndexFor(t.first_date), b = barIndexFor(t.last_date);
   if (a < 0) return;
   const hi = b < 0 ? P.time.length - 1 : b, pad = Math.max(20, Math.round((hi - a) * 0.6));
-  chart.timeScale().setVisibleLogicalRange({ from: Math.max(-2, a - pad), to: Math.min(P.time.length + 3, hi + pad) });
+  showRange({ from: Math.max(-2, a - pad), to: Math.min(P.time.length + 3, hi + pad) });
 }
 
 function showReport(rep) {
@@ -827,7 +875,21 @@ async function doImport(request) {
     $("importOverlay").hidden = true;
   } catch (e) { $("importResult").innerHTML = `<span class="w">Import failed: ${esc(e.message || e)}</span>`; }
 }
-const importFile = async (file) => doImport(fetch("/api/trades/import", { method: "POST", body: await file.text() }));
+const SHEET_RE = /\.(xlsx|xlsm|xlsb|xls|ods|csv|tsv|txt)$/i;
+async function importSheet(file) {                 // Excel / CSV with a Symbol column -> a new watchlist named after the file
+  toast(`Reading ${file.name}…`, 3000);
+  const r = await fetch("/api/sheet/symbols?name=" + encodeURIComponent(file.name), { method: "POST", body: file });
+  const rep = await r.json().catch(() => ({}));
+  if (!r.ok) return toast(`${file.name}: ${rep.detail || r.statusText}`, 9000);
+  if (!rep.symbols.length) return toast(`${file.name}: none of its ${rep.unmatched.length} symbols match your price data`, 9000);
+  let name = file.name.replace(/\.[^.]+$/, "").slice(0, 40) || "Imported", n = 2; const base = name;
+  while (WL.lists[name] || isAuto(name)) name = `${base} (${n++})`;
+  WL.lists[name] = rep.symbols; listName = name; localStorage.setItem("chart.list", name);
+  await saveWatchlists(); renderSide();
+  document.body.classList.remove("noside");
+  toast(`Watchlist “${name}”: ${rep.symbols.length} stocks` + (rep.unmatched.length ? `, ${rep.unmatched.length} not in your price data (${rep.unmatched.slice(0, 5).join(", ")}${rep.unmatched.length > 5 ? "…" : ""})` : ""), 7000);
+}
+const importFile = async (file) => SHEET_RE.test(file.name) ? importSheet(file) : doImport(fetch("/api/trades/import", { method: "POST", body: await file.text() }));
 
 async function openImport() {
   $("importOverlay").hidden = false;
@@ -956,7 +1018,7 @@ function initTrades() {
   $("importPaste").onclick = () => $("importText").value.trim() && doImport(fetch("/api/trades/import", { method: "POST", body: $("importText").value }));
   addEventListener("dragover", (e) => e.preventDefault());
   addEventListener("drop", (e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) importFile(f); });
-  $("importFile").onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) { openImport(); importFile(f); } };
+  $("importFile").onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) { if (!SHEET_RE.test(f.name)) openImport(); importFile(f); } };
   ["fStatus", "fMonth", "fSymbol"].forEach((id) => ($(id).onchange = renderTrades));
   $("fText").oninput = renderTrades;
   $("panelToggle").onclick = () => { $("panel").classList.toggle("collapsed"); $("panelToggle").textContent = $("panel").classList.contains("collapsed") ? "▸" : "▾"; };

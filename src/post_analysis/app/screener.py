@@ -67,6 +67,20 @@ def resolve(path: str) -> Path:
     return p
 
 
+def parse_bytes(name: str, data: bytes) -> dict:
+    """Read an uploaded sheet without keeping it: {"columns", "rows", "unmatched"}; needs a Symbol column."""
+    import tempfile
+    suffix = Path(name).suffix.lower()
+    if suffix not in EXTENSIONS:
+        raise ValueError(f"expected an Excel or CSV/TSV file ({', '.join(EXTENSIONS)}), got {Path(name).name}")
+    if not data or len(data) > MAX_UPLOAD:
+        raise ValueError("the file is empty" if not data else "the file is larger than 50 MB")
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / f"sheet{suffix}"
+        f.write_bytes(data)
+        return read(f)
+
+
 def save_upload(name: str, data: bytes) -> dict:
     """A file picked in the browser: keep a copy in data/app/screener/ and use it as the screener."""
     safe = "".join(ch if ch.isalnum() or ch in "._- " else "_" for ch in Path(name).name).strip() or "screener.xlsx"

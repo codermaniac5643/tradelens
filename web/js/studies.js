@@ -130,7 +130,7 @@ const DEFAULT_SETTINGS = {
   chartType: "ohlc",        // ohlc | candles | heikin | line | area
   scale: "log",             // log | linear | percent
   fixedWindow: true,        // the design's price window [0.8 x low, 1.06 x high]
-  grid: true, tipPos: "tr", crosshair: "normal", rightOffset: 4, theme: "light",
+  grid: true, tipPos: "header", crosshair: "normal", rightOffset: 4, theme: "light",
   show: { header: true, legend: true, tooltip: true, logLabels: true, trades: true, tradePanel: true },
 };
 let SET = structuredClone(DEFAULT_SETTINGS);

@@ -68,3 +68,11 @@ def test_upload_rejects_missing_symbol_and_keeps_nothing(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="Symbol"):
         screener.save_upload("x.csv", b"Name,RS\nHAL,1\n")
     assert not (tmp_path / "up" / "x.csv").exists()
+
+
+def test_parse_bytes_reads_without_keeping(monkeypatch):
+    _stub(monkeypatch)
+    out = screener.parse_bytes("My Picks.csv", b"Symbol,RS\nHAL,9\nXYZ,1\n")
+    assert [r["ticker"] for r in out["rows"]] == ["HAL", None] and out["unmatched"] == ["XYZ"]
+    with pytest.raises(ValueError, match="Symbol"):
+        screener.parse_bytes("x.csv", b"Name\nHAL\n")

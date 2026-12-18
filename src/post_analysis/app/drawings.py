@@ -102,6 +102,11 @@ def save(market: str, symbol: str, items) -> list[dict]:
     clean = validate(items)
     with _LOCK:
         data = _load_all()
+        if FILE.exists():                              # one-step backup so a bad save can always be undone by hand
+            try:
+                md._atomic_write_bytes(FILE.with_suffix(".json.bak"), FILE.read_bytes())
+            except OSError:
+                pass
         if clean:
             data[_key(market, symbol)] = clean
         else:

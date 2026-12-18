@@ -95,6 +95,18 @@ async def upload_screener(request: Request, name: str = Query(...)) -> dict:
         raise HTTPException(400, f"could not read the sheet: {e}") from None
 
 
+@app.post("/api/sheet/symbols")
+async def sheet_symbols(request: Request, name: str = Query(...)) -> dict:
+    """Body = an Excel/CSV file's bytes. Returns its stocks (needs a Symbol column) so the browser can make a watchlist."""
+    try:
+        out = screener.parse_bytes(name, await request.body())
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from None
+    except Exception as e:
+        raise HTTPException(400, f"could not read the sheet: {e}") from None
+    return {"symbols": [{"market": r["market"], "symbol": r["ticker"]} for r in out["rows"] if r["ticker"]], "unmatched": out["unmatched"]}
+
+
 @app.get("/api/watchlists")
 def get_watchlists() -> dict:
     return watchlists.load()

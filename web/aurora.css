@@ -208,3 +208,36 @@
 .keys .kx { cursor: pointer; opacity: .45; font-weight: 400; } .keys .kx:hover { opacity: 1; color: #d33; }
 .keys .kadd { height: 22px; padding: 0 8px; border: 1px dashed var(--line); border-radius: 6px; background: none; cursor: pointer; color: var(--ink-faint); }
 .keys .kadd:hover, .keys .kadd.on { border-color: var(--violet); color: var(--violet-deep); }
+
+/* Objects panel */
+#objtree { position: absolute; z-index: 6; right: 74px; top: 40px; width: 270px; max-height: calc(100% - 90px); overflow: auto; background: var(--card, #fff); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 30px rgba(40, 25, 110, .18); padding: 6px 0; font-size: 12px; }
+#objtree[hidden] { display: none; }
+#objtree .ohead { display: flex; justify-content: space-between; align-items: center; padding: 4px 12px 6px; font-size: 13px; }
+#objtree .ox { cursor: pointer; padding: 0 4px; color: var(--ink-faint); } #objtree .ox:hover { color: #d33; }
+#objtree .osec { display: flex; align-items: center; gap: 6px; padding: 8px 12px 3px; font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-faint); }
+#objtree .osec small { font-weight: 600; }
+#objtree .oall { margin-left: auto; display: flex; gap: 10px; text-transform: none; letter-spacing: 0; }
+#objtree .oall b { cursor: pointer; font-weight: 600; color: var(--violet-deep, #5b3fd6); } #objtree .oall b:hover { text-decoration: underline; }
+#objtree .orow { display: flex; align-items: center; gap: 6px; padding: 4px 12px; cursor: pointer; }
+#objtree .orow:hover { background: var(--hover); } #objtree .orow.sel { background: rgba(91, 63, 214, .1); }
+#objtree .orow.dim .on { opacity: .45; text-decoration: line-through; }
+#objtree .orow i { width: 10px; height: 3px; border-radius: 2px; flex: none; }
+#objtree .orow .on { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#objtree .orow small { color: var(--ink-faint); margin-left: 4px; }
+#objtree .orow b { cursor: pointer; font-weight: 400; padding: 0 3px; border-radius: 4px; opacity: .6; } #objtree .orow b:hover { opacity: 1; background: var(--hover); }
+#objtree .orow b.off { opacity: .35; }
+#objtree .oempty { padding: 4px 12px; color: var(--ink-faint); }
+#objBtn.on { border-color: var(--violet); color: var(--violet-deep); }
+
+/* hover readout shown under the header */
+#hoverbar { display: flex; flex-wrap: wrap; align-content: flex-start; align-items: baseline; gap: 2px 14px; min-height: 22px; box-sizing: border-box; padding: 3px 10px 4px; font-size: 11px; font-family: var(--sans); color: var(--ink); border-bottom: 1px solid var(--line); }
+#hoverbar[hidden] { display: none; }
+#hoverbar > b { font-family: var(--mono); font-weight: 600; }
+#hoverbar b { font-family: var(--mono); font-weight: 600; }
+#legend .lv { font-style: normal; display: inline-flex; gap: 5px; font-family: var(--mono); font-size: 10.5px; }
+#legend .lv:empty { display: none; }
+#legend .lv small { color: var(--ink-faint); font-size: 10px; }
+#legend .lv b { font-weight: 600; }
+.kv { display: inline-block; margin-right: 12px; } .kv:last-child { margin-right: 0; }
+#hoverbar { padding-bottom: 6px; gap: 2px 20px; }
+#hoverbar > span:nth-child(2) { display: inline-flex; flex-wrap: wrap; }

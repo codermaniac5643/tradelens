@@ -17,8 +17,8 @@
   <button id="starBtn" title="Add / remove this symbol in the selected watchlist">☆</button>
   <span id="tfs"><button data-tf="D" class="on">D</button><button data-tf="W">W</button><button data-tf="M">M</button></span>
   <select id="ctype" title="Chart type"><option value="ohlc">OHLC bars</option><option value="candles">Candles</option><option value="heikin">Heikin Ashi</option><option value="line">Line</option><option value="area">Area</option></select>
-  <span id="tools2"><button id="indBtn" title="Indicators (I)">ƒx Indicators</button><button id="setBtn" title="Chart settings (,)">⚙</button><button id="replayBtn" title="Bar replay (R)">⏯ Replay</button><button id="snapBtn" title="Snapshot: PNG of the chart on screen, drawings included (S) · Shift-click copies it">📷</button><button id="focusBtn" title="Focus mode: hide the sidebar and trade panel (F)">⛶</button><button id="helpBtn" title="Keyboard shortcuts (?)">?</button></span>
-  <label id="importLbl" class="btnlike">Import trades… <input id="importFile" type="file" accept=".json,application/json"></label>
+  <span id="tools2"><button id="indBtn" title="Indicators (I)">ƒx Indicators</button><button id="objBtn" title="Objects: everything on the chart (O)">☰ Objects</button><button id="setBtn" title="Chart settings (,)">⚙</button><button id="replayBtn" title="Bar replay (R)">⏯ Replay</button><button id="snapBtn" title="Snapshot: PNG of the chart on screen, drawings included (S) · Shift-click copies it">📷</button><button id="focusBtn" title="Focus mode: hide the sidebar and trade panel (F)">⛶</button><button id="helpBtn" title="Keyboard shortcuts (?)">?</button></span>
+  <label id="importLbl" class="btnlike">Import… <input id="importFile" type="file" title="Trade journal (.json), or an Excel / CSV file with a Symbol column (becomes a watchlist)" accept=".json,application/json,.xlsx,.xlsm,.xlsb,.xls,.ods,.csv,.tsv,.txt"></label>
   <span id="tfs2"><button id="printBtn" title="Open the printable A4 PDF of this chart (current window)">Print A4</button><button id="exportBtn" title="Export options: PDF / JPG / PNG, one chart or many stocks at once">Export…</button></span><button id="refreshBtn" title="Fetch the latest prices for watchlist + traded symbols (Upstox for stocks, Binance for crypto)">Refresh data</button><span id="tradeCount"></span><span id="status"></span><span id="build"></span>
 </div>
 <div id="toast" hidden></div>
@@ -31,11 +31,13 @@
 <div id="tools"></div>
 <div id="stage">
   <div id="header"></div>
+  <div id="hoverbar" hidden></div>
   <div id="chartwrap">
     <div id="legend"></div>
     <div id="panelegends"></div>
     <div id="chart"></div>
     <div id="tip" hidden></div>
+    <div id="objtree" hidden></div>
     <div id="drawbar" hidden></div>
     <div class="loglabel" id="logp">LOG</div><div class="loglabel" id="logv">LOG</div>
   </div>
@@ -95,6 +97,7 @@
 <script src="js/drawings.js"></script>
 <script src="js/keys.js"></script>
 <script src="js/ui.js"></script>
+<script src="js/objects.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -100,7 +100,7 @@ function openSettings() {
     <div class="row"><span class="k">Chart type</span>${radio("chartType", [["ohlc", "OHLC bars (design)"], ["candles", "Candles"], ["heikin", "Heikin Ashi"], ["line", "Line"], ["area", "Area"]])}</div>
     <div class="row"><span class="k">Price scale</span>${radio("scale", [["log", "Log (design)"], ["linear", "Linear"], ["percent", "Percent"]])}</div>
     <div class="row"><span class="k">Price window</span>${check("fixedWindow", "Design window (0.8 × low to 1.06 × high of the visible bars)")}</div>
-    <div class="row"><span class="k">Hover info</span>${radio("tipPos", [["tr", "Top right"], ["tl", "Top left"], ["br", "Bottom right"], ["bl", "Bottom left"], ["follow", "Follow cursor"]])}${check("show.tooltip", "Show")}</div>
+    <div class="row"><span class="k">Hover info</span>${radio("tipPos", [["header", "Under the header"], ["tr", "Top right"], ["tl", "Top left"], ["br", "Bottom right"], ["bl", "Bottom left"], ["follow", "Follow cursor"]])}${check("show.tooltip", "Show")}</div>
     <div class="row"><span class="k">Crosshair</span>${radio("crosshair", [["normal", "Free"], ["magnet", "Magnet to close"]])}</div>
     <div class="row"><span class="k">Theme</span>${radio("theme", [["light", "Light (design)"], ["dark", "Dark"]])}</div>
     <div class="row"><span class="k">Right margin</span><input type="number" id="csOffset" min="0" max="200" value="${SET.rightOffset}" style="width:60px"> bars</div>
@@ -135,14 +135,14 @@ function setRange(code) {
     from = P.time.findIndex((t) => t >= iso);
     if (from < 0) from = 0;
   }
-  chart.timeScale().setVisibleLogicalRange({ from: from - 0.5, to: n - 1 + SET.rightOffset });
+  showRange({ from: from - 0.5, to: n - 1 + SET.rightOffset });
 }
 function goToDate() {
   if (!P) return;
   const d = (prompt("Go to date (YYYY-MM-DD):", P.time[Math.max(0, P.time.length - 120)]) || "").trim();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return d && toast("Use the format YYYY-MM-DD");
   const i = Math.max(0, barIndexFor(d)), r = chart.timeScale().getVisibleLogicalRange(), w = r ? (r.to - r.from) / 2 : 100;
-  chart.timeScale().setVisibleLogicalRange({ from: i - w, to: i + w });
+  showRange({ from: i - w, to: i + w });
   setTimeout(() => chart.setCrosshairPosition(P.close[i], P.time[i], S.main), 50);
 }
 
@@ -181,7 +181,7 @@ function replayAt(idx) {
   P = sliceP(PF, REPLAY.idx);
   applyData();
   const r = chart.timeScale().getVisibleLogicalRange(), w = r ? r.to - r.from : 200;
-  chart.timeScale().setVisibleLogicalRange({ from: REPLAY.idx - w * 0.75, to: REPLAY.idx + w * 0.25 });
+  showRange({ from: REPLAY.idx - w * 0.75, to: REPLAY.idx + w * 0.25 });
   renderReplayBar();
 }
 function replayStep(d) {
@@ -335,6 +335,7 @@ function initUI() {
     act.run();
     e.preventDefault();
   });
+  OBJ.init();
   KEYS.applyTitles();
   new ResizeObserver(() => P && placeLog()).observe($("chartwrap"));
 }

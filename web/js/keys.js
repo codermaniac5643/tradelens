@@ -13,6 +13,7 @@ const KEYS = (() => {
     { id: "tfW",      label: "Weekly chart",                keys: ["W"],                    tip: "Weekly",  el: '#tfs [data-tf="W"]', run: click('#tfs [data-tf="W"]') },
     { id: "tfM",      label: "Monthly chart",               keys: ["M"],                    tip: "Monthly", el: '#tfs [data-tf="M"]', run: click('#tfs [data-tf="M"]') },
     { id: "ind",      label: "Indicators",                  keys: ["I"],                    tip: "Indicators",     el: "#indBtn",    run: click("#indBtn") },
+    { id: "objects", label: "Objects panel (hide / delete items)", keys: ["O"], tip: "Objects: everything on the chart", el: "#objBtn", run: () => OBJ.toggle() },
     { id: "settings", label: "Chart settings",              keys: [","],                    tip: "Chart settings", el: "#setBtn",    run: click("#setBtn") },
     { id: "replay",   label: "Bar replay on / off",         keys: ["R"],                    tip: "Bar replay",     el: "#replayBtn", run: click("#replayBtn") },
     { id: "snap",     label: "Snapshot (PNG download)",     keys: ["S"],                    tip: "Snapshot: PNG of the chart on screen, drawings included", el: "#snapBtn", run: () => snapshot(false) },
