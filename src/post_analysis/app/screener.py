@@ -2,8 +2,9 @@
 
 The file path is stored in data/app/settings.json ("screener_file") or given by the TRADELENS_SCREENER env var.
 A macOS Finder alias to the file works too: it is resolved to the real file. The file is only ever read.
-Expected: one row per stock with a symbol column (Symbol / Ticker / Stock / Name; TradingView-style trailing
-commas and "NSE:" prefixes are stripped). All other columns are passed through and shown in the app.
+Any Excel (.xlsx .xlsm .xlsb .xls .ods) or delimited text (.csv .tsv .txt) file works, as long as it has a column
+headed "Symbol" (the header row may sit below title rows, and any sheet may hold it). TradingView-style trailing
+commas and "NSE:" prefixes are stripped. All other columns are passed through and shown in the app.
 """
 from __future__ import annotations
 
@@ -20,8 +21,12 @@ from .. import config as C
 from . import market_data as md
 
 SETTINGS = C.APP_STATE_DIR / "settings.json"
-EXTENSIONS = (".xlsx", ".xlsm", ".xls", ".csv")
-SYMBOL_COLUMNS = ("symbol", "ticker", "stock", "nse code", "nsecode", "name")
+EXTENSIONS = (".xlsx", ".xlsm", ".xlsb", ".xls", ".ods", ".csv", ".tsv", ".txt")
+TEXT_EXTENSIONS = (".csv", ".tsv", ".txt")
+SYMBOL_COLUMN = "symbol"                         # the one required column (case and spacing are ignored)
+HEADER_SCAN_ROWS = 30
+UPLOAD_DIR = C.APP_STATE_DIR / "screener"
+MAX_UPLOAD = 50 * 1024 * 1024
 _cache: dict = {"key": None, "data": None}
 
 
@@ -58,8 +63,26 @@ def resolve(path: str) -> Path:
             raise ValueError("could not resolve the Finder alias; give the real file path")
         p = Path(out.stdout.strip()).resolve()
     if p.suffix.lower() not in EXTENSIONS or not p.is_file():
-        raise ValueError(f"expected an Excel or CSV file ({', '.join(EXTENSIONS)}), got {p.name}")
+        raise ValueError(f"expected an Excel or CSV/TSV file ({', '.join(EXTENSIONS)}), got {p.name}")
     return p
+
+
+def save_upload(name: str, data: bytes) -> dict:
+    """A file picked in the browser: keep a copy in data/app/screener/ and use it as the screener."""
+    safe = "".join(ch if ch.isalnum() or ch in "._- " else "_" for ch in Path(name).name).strip() or "screener.xlsx"
+    if Path(safe).suffix.lower() not in EXTENSIONS:
+        raise ValueError(f"expected an Excel or CSV/TSV file ({', '.join(EXTENSIONS)}), got {safe}")
+    if not data or len(data) > MAX_UPLOAD:
+        raise ValueError("the file is empty" if not data else "the file is larger than 50 MB")
+    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    dest = UPLOAD_DIR / safe
+    md._atomic_write_bytes(dest, data)
+    try:
+        read(dest)                                   # reject a sheet without a Symbol column before adopting it
+    except Exception:
+        dest.unlink(missing_ok=True)
+        raise
+    return set_path(str(dest))
 
 
 def set_path(path: str) -> dict:
@@ -89,11 +112,58 @@ def _json_value(v):
     return str(v)
 
 
+def _frames(real: Path) -> list[tuple[str, pd.DataFrame]]:
+    """Every sheet of the file as a raw grid (no header guessing yet)."""
+    if real.suffix.lower() in TEXT_EXTENSIONS:
+        last = None
+        for enc in ("utf-8-sig", "cp1252", "latin-1"):
+            try:
+                return [("", pd.read_csv(real, header=None, sep=None, engine="python", dtype=object, encoding=enc, skip_blank_lines=True))]
+            except UnicodeDecodeError as e:
+                last = e
+            except pd.errors.EmptyDataError:
+                raise ValueError("the file is empty") from None
+        raise ValueError(f"could not decode the file: {last}")
+    try:
+        xl = pd.ExcelFile(real)
+    except ImportError as e:
+        raise ValueError(f"reading {real.suffix} needs an extra package ({e}); run: pip install -r requirements.txt") from None
+    return [(str(n), xl.parse(n, header=None, dtype=object)) for n in xl.sheet_names]
+
+
+def _typed(col: pd.Series) -> pd.Series:
+    """Text cells from CSV become numbers / booleans again when the whole column allows it."""
+    vals = col.dropna()
+    if not len(vals) or not all(isinstance(v, str) for v in vals):
+        return col
+    if all(v.strip().lower() in ("true", "false") for v in vals):
+        return col.map(lambda v: v if pd.isna(v) else v.strip().lower() == "true")
+    num = pd.to_numeric(col, errors="coerce")
+    return num if num.notna().sum() == len(vals) else col
+
+
+def _with_header(grid: pd.DataFrame) -> pd.DataFrame | None:
+    """Use the first row (within the top few) that has a 'Symbol' cell as the header; None if there isn't one."""
+    for i in range(min(HEADER_SCAN_ROWS, len(grid))):
+        if any(str(c).strip().lower() == SYMBOL_COLUMN for c in grid.iloc[i].tolist() if pd.notna(c)):
+            names, used = [], {}
+            for j, c in enumerate(grid.iloc[i].tolist()):
+                n = str(c).strip() if pd.notna(c) and str(c).strip() else f"Column {j + 1}"
+                used[n] = used.get(n, 0) + 1
+                names.append(n if used[n] == 1 else f"{n} ({used[n]})")
+            df = grid.iloc[i + 1:].copy()
+            df.columns = names
+            return df.dropna(how="all").dropna(axis=1, how="all").reset_index(drop=True).apply(_typed)
+    return None
+
+
 def read(real: Path) -> dict:
-    df = pd.read_csv(real) if real.suffix.lower() == ".csv" else pd.read_excel(real)
-    col = next((c for c in df.columns if str(c).strip().lower() in SYMBOL_COLUMNS), df.columns[0] if len(df.columns) else None)
-    if col is None:
-        raise ValueError("the sheet is empty")
+    frames = _frames(real)
+    df = next((d for _, g in frames if (d := _with_header(g)) is not None), None)
+    if df is None:
+        raise ValueError('no "Symbol" column found: the sheet needs a column headed Symbol'
+                         + (f' (sheets checked: {", ".join(n for n, _ in frames)})' if len(frames) > 1 else ""))
+    col = next(c for c in df.columns if str(c).strip().lower() == SYMBOL_COLUMN)
     known = set(md.list_symbols("stocks"))
     rows, unmatched, seen = [], [], set()
     for rec in df.to_dict("records"):

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query, Request
@@ -14,7 +15,7 @@ from .. import indicators as ind
 from . import market_data as md
 import threading
 
-from . import export, refresh, screener, series, trades, watchlists
+from . import drawings, export, refresh, screener, series, trades, watchlists
 
 WEB_DIR = Path(C.PROJECT_ROOT) / "web"
 MARKETS = ("stocks", "crypto")
@@ -38,7 +39,7 @@ def _check(market: str, symbol: str) -> None:
         raise HTTPException(404, f"no data for {symbol}")
 
 
-BUILD = "m7-screener"
+BUILD = "m8-charting"
 
 
 @app.get("/api/version")
@@ -77,6 +78,17 @@ async def set_screener(request: Request) -> dict:
     try:
         body = await request.json()
         return screener.set_path(str(body.get("path", "")))
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from None
+    except Exception as e:
+        raise HTTPException(400, f"could not read the sheet: {e}") from None
+
+
+@app.put("/api/screener/upload")
+async def upload_screener(request: Request, name: str = Query(...)) -> dict:
+    """Body = the chosen spreadsheet's bytes (picked with the browser's file dialog)."""
+    try:
+        return screener.save_upload(name, await request.body())
     except ValueError as e:
         raise HTTPException(400, str(e)) from None
     except Exception as e:
@@ -126,6 +138,22 @@ def start_refresh() -> dict:
 @app.get("/api/refresh/status")
 def refresh_status() -> dict:
     return dict(_REFRESH)
+
+
+@app.get("/api/drawings/{market}/{symbol}")
+def get_drawings(market: str, symbol: str) -> list[dict]:
+    _check(market, symbol)
+    return drawings.load(market, symbol)
+
+
+@app.put("/api/drawings/{market}/{symbol}")
+async def put_drawings(market: str, symbol: str, request: Request) -> list[dict]:
+    """Body: the full list of drawings for this symbol (replaces what was stored)."""
+    _check(market, symbol)
+    try:
+        return drawings.save(market, symbol, await request.json())
+    except (ValueError, LookupError) as e:
+        raise HTTPException(400, str(e)) from None
 
 
 @app.get("/api/design")
@@ -295,9 +323,10 @@ def export_batch(scope: str = Query("traded", pattern="^(traded|open)$"), tf: st
 @app.get("/")
 def index() -> HTMLResponse:
     """index.html with ?v=<last change> on app.js / styles.css, so a browser can never mix new HTML with an old script."""
-    ver = int(max(f.stat().st_mtime for f in WEB_DIR.glob("*") if f.is_file()))
+    ver = int(max(f.stat().st_mtime for f in WEB_DIR.rglob("*") if f.is_file()))
     html = (WEB_DIR / "index.html").read_text()
-    html = html.replace('src="app.js"', f'src="app.js?v={ver}"').replace('href="styles.css"', f'href="styles.css?v={ver}"')
+    html = re.sub(r'(src="(?:app|js/[a-z]+)\.js)"', rf'\1?v={ver}"', html)
+    html = re.sub(r'(href="[a-z]+\.css)"', rf'\1?v={ver}"', html)
     return HTMLResponse(html, headers={"Cache-Control": "no-store"})
 
 

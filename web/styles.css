@@ -96,3 +96,102 @@ body { display:flex; flex-direction:column; }
 #listItems .bdot { color:#1f3fd0; font-size:10px; margin-left:4px; } #listItems .rsnh { color:#00a651; font-size:9px; margin-left:3px; }
 #listItems .scrinfo { display:block; padding:5px 8px; font-size:10px; color:#666; border-bottom:1px solid #eee; cursor:default; background:#f7f7f7; }
 #listItems .scrinfo.err { color:#b00; } #listItems .scrinfo a { color:#2b3fd6; }
+
+/* ---------- charting workspace ---------- */
+#ctype { font:inherit; padding:2px 4px; }
+#tools2 { display:inline-flex; gap:4px; }
+#tools { width:38px; flex:none; border-right:1px solid #ddd; display:flex; flex-direction:column; align-items:center; gap:2px; padding:6px 0; overflow-y:auto; background:#fcfcfc; }
+#tools button { width:30px; height:28px; display:flex; align-items:center; justify-content:center; border:1px solid transparent; border-radius:4px; background:none; color:#333; cursor:pointer; padding:0; }
+#tools button:hover { background:#eef1ff; } #tools button.on { background:#dfe5ff; border-color:#9fb0ff; color:#1a2fbf; }
+#tools .sep { width:24px; border-top:1px solid #ddd; margin:4px 0; }
+#legend span { pointer-events:auto; white-space:nowrap; }
+#legend span.off { opacity:.4; }
+.ctl { display:none; font-style:normal; margin-left:4px; }
+.ctl b { cursor:pointer; padding:0 3px; font-weight:400; color:#555; border-radius:2px; }
+.ctl b:hover { background:#e6ebff; color:#000; }
+#legend span:hover .ctl, .plegend:hover .ctl, .strow .ctl { display:inline; }
+#panelegends { position:absolute; left:0; top:0; z-index:3; pointer-events:none; }
+.plegend { position:absolute; left:6px; font-size:10px; white-space:nowrap; pointer-events:auto; color:#333; background:rgba(255,255,255,.7); padding:0 3px; border-radius:2px; }
+#drawbar { position:absolute; top:4px; left:50%; transform:translateX(-50%); z-index:6; display:flex; gap:4px; align-items:center; background:#fff; border:1px solid #bbb; border-radius:6px; padding:3px 6px; box-shadow:0 3px 12px rgba(0,0,0,.18); }
+#drawbar[hidden] { display:none; }
+#drawbar .dname { font-weight:600; margin-right:4px; color:#444; }
+#drawbar input[type=color] { width:28px; height:22px; padding:0; border:1px solid #bbb; background:none; cursor:pointer; }
+#drawbar select { font:inherit; font-size:11px; padding:1px 2px; }
+#drawbar button { font:inherit; font-size:12px; padding:1px 6px; border:1px solid #ccc; background:#fff; border-radius:3px; cursor:pointer; }
+#drawbar button.on { background:#dfe5ff; border-color:#9fb0ff; }
+#rangebar { flex:none; display:flex; gap:2px; padding:3px 0 4px; }
+#rangebar button { font:inherit; font-size:11px; padding:1px 8px; border:0; background:none; cursor:pointer; color:#333; border-radius:3px; }
+#rangebar button:hover { background:#eef1ff; } #gotoBtn { margin-left:8px; color:#2b3fd6 !important; }
+#replaybar { flex:none; display:flex; gap:6px; align-items:center; padding:4px 8px; margin-top:2px; background:#f4f6ff; border:1px solid #c9d2ff; border-radius:5px; }
+#replaybar[hidden] { display:none; }
+#replaybar button, #replaybar select { font:inherit; font-size:11px; padding:2px 8px; border:1px solid #aab; background:#fff; border-radius:3px; cursor:pointer; }
+#replaybar button:disabled { opacity:.4; cursor:default; } #replaybar .exit { margin-left:auto; }
+#replaybar .pos { font-variant-numeric:tabular-nums; color:#333; } #replaybar .hint { color:#2b3fd6; }
+.rpl { font-size:9px; vertical-align:middle; background:#2b3fd6; color:#fff; padding:1px 5px; border-radius:3px; font-weight:600; }
+body.picking #chart { cursor:col-resize !important; }
+body.focus #side, body.focus #panel, body.focus #chips { display:none !important; }
+#dlgOverlay { position:fixed; inset:0; background:rgba(0,0,0,.35); z-index:80; display:flex; justify-content:center; align-items:flex-start; padding-top:7vh; }
+#dlgOverlay[hidden] { display:none; }
+#dlg { width:420px; max-width:94vw; max-height:84vh; display:flex; flex-direction:column; background:#fff; border:1px solid #888; border-radius:6px; box-shadow:0 10px 36px rgba(0,0,0,.3); }
+#dlg.wide { width:700px; }
+#dlg .dlghead { display:flex; align-items:center; padding:10px 16px; border-bottom:1px solid #eee; }
+#dlg .dlghead h3 { margin:0; flex:1; font-size:14px; } #dlg .dlghead .x { border:0; background:none; font-size:20px; cursor:pointer; color:#666; }
+#dlg .dlgbody { padding:10px 16px 14px; overflow:auto; }
+#dlg h4 { margin:10px 0 4px; font-size:11px; text-transform:uppercase; letter-spacing:.04em; color:#777; }
+#dlg .row { display:flex; flex-wrap:wrap; gap:4px 14px; align-items:center; margin:8px 0; } #dlg .row .k { width:96px; color:#555; font-weight:600; }
+#dlg label { cursor:pointer; }
+#dlg .f { display:flex; align-items:center; justify-content:space-between; padding:3px 0; } #dlg .f input[type=number], #dlg .f select, #dlg .f input:not([type]) { width:130px; font:inherit; }
+#dlg button { font:inherit; padding:3px 10px; border:1px solid #999; background:#f4f4f4; border-radius:3px; cursor:pointer; }
+#dlg button.primary { background:#222; color:#fff; border-color:#222; margin-left:auto; }
+#dlg button.link { border:0; background:none; color:#2b3fd6; padding:6px 0; }
+#stQ { width:100%; font:inherit; padding:5px 8px; margin-bottom:6px; }
+.stcols { display:grid; grid-template-columns:1fr 1fr; gap:18px; }
+.strow { display:flex; align-items:center; gap:6px; padding:4px 2px; border-bottom:1px solid #f2f2f2; } .strow.off { opacity:.5; }
+.strow .nm { flex:1; } .strow .sw { width:10px; height:10px; border-radius:2px; flex:none; }
+#dlg button.add { display:flex; justify-content:space-between; width:100%; text-align:left; border:0; background:none; padding:4px 6px; border-radius:3px; }
+#dlg button.add:hover { background:#eef1ff; } #dlg button.add small { color:#999; }
+table.keys { border-collapse:collapse; width:100%; } table.keys td { padding:3px 6px; border-bottom:1px solid #f0f0f0; }
+kbd { font:11px Menlo, monospace; background:#f3f3f3; border:1px solid #ccc; border-radius:3px; padding:0 5px; }
+@media print { #tools, #rangebar, #replaybar, #drawbar { display:none; } }
+
+/* ---------- dark theme (chart colours stay the design's) ---------- */
+body.dark { background:#131722; color:#d1d4dc; }
+body.dark #toolbar, body.dark #panel, body.dark #side, body.dark #tools, body.dark #chips { background:#131722; border-color:#2a2e39; }
+body.dark #toolbar button, body.dark #tfs2 button, body.dark .btnlike, body.dark #sideBar button, body.dark select, body.dark input { background:#1e222d; color:#d1d4dc; border-color:#434651; }
+body.dark #tfs button { background:#1e222d; color:#d1d4dc; border-color:#434651; } body.dark #tfs button.on { background:#d1d4dc; color:#131722; }
+body.dark #tools button { color:#b2b5be; } body.dark #tools button:hover, body.dark #rangebar button:hover { background:#2a2e39; }
+body.dark #tools button.on { background:#2a3a7a; border-color:#3d55c9; color:#fff; }
+body.dark #listItems div { border-color:#1e222d; } body.dark #listItems div:hover, body.dark #tradetable tbody tr:hover { background:#1e2540; }
+body.dark #listItems div.cur, body.dark #tradetable tbody tr.sel { background:#24305e; }
+body.dark #tradetable th { background:#1e222d; border-color:#2a2e39; } body.dark #tradetable td { border-color:#1e222d; }
+body.dark #panelbar { border-color:#2a2e39; } body.dark #totals { color:#d1d4dc; }
+body.dark #rangebar button { color:#b2b5be; }
+body.dark #tip, body.dark .plegend { background:rgba(30,34,45,.95); border-color:#434651; color:#d1d4dc; }
+body.dark .ctl b { color:#b2b5be; } body.dark .ctl b:hover { background:#2a2e39; color:#fff; }
+body.dark #drawbar, body.dark #dlg, body.dark #suggest, body.dark #exportDlg, body.dark #importDlg { background:#1e222d; border-color:#434651; color:#d1d4dc; }
+body.dark #drawbar button, body.dark #dlg button:not(.primary):not(.add):not(.link) { background:#2a2e39; color:#d1d4dc; border-color:#434651; }
+body.dark #dlg .dlghead, body.dark .strow { border-color:#2a2e39; } body.dark #dlg button.add { color:#d1d4dc; } body.dark #dlg button.add:hover { background:#2a2e39; }
+body.dark #replaybar { background:#1a2140; border-color:#2a3a7a; } body.dark #replaybar .pos { color:#d1d4dc; }
+body.dark #replaybar button, body.dark #replaybar select { background:#2a2e39; color:#d1d4dc; border-color:#434651; }
+body.dark kbd { background:#2a2e39; border-color:#434651; } body.dark table.keys td { border-color:#2a2e39; }
+body.dark #tradeCount, body.dark #drawbar .dname, body.dark #replaybar b { color:#d1d4dc; }
+/* keep the toolbar on one line */
+#toolbar { flex-wrap:nowrap; white-space:nowrap; }
+#toolbar > * { flex:none; }
+#toolbar button, #toolbar .btnlike { white-space:nowrap; }
+#tfs { display:inline-flex; }
+#status { flex:1 1 auto !important; min-width:0; overflow:hidden; text-overflow:ellipsis; }
+#tradeCount { white-space:nowrap; }
+body.dark #dlg .row .k, body.dark #dlg h4 { color:#9598a1; } body.dark #dlg .dlghead .x { color:#b2b5be; background:none !important; border:0 !important; }
+
+/* watchlist fold + resize grip (styled further in aurora.css) */
+body.noside #side { display:none; }
+#sideGrip { flex:none; width:7px; margin:0 -3px 0 -4px; position:relative; z-index:6; cursor:col-resize; touch-action:none; }
+#sideGrip::after { content:''; position:absolute; top:0; bottom:0; left:3px; width:2px; background:transparent; }
+#sideGrip:hover::after, #sideGrip:focus-visible::after, body.resizing #sideGrip::after { background:var(--violet, #6D4AFF); }
+#sideGrip:focus-visible { outline:none; }
+body.resizing { cursor:col-resize; user-select:none; }
+body.noside #sideGrip, body.focus #sideGrip { display:none; }
+@media print { #sideGrip { display:none; } }
+
+body.notrades #panel { display:none !important; }

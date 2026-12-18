@@ -7,3 +7,6 @@ pytest
 pyarrow
 fastapi
 uvicorn
+xlrd
+odfpy
+pyxlsb

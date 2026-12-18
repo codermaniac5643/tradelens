@@ -1,8 +1,8 @@
 # TradeLens
 
-TradeLens is a local chart app for reviewing your trades. It draws MarketSmith-style charts for NSE stocks and Binance crypto pairs and marks every buy and sell from your trade journal on them. It can also print those charts on A4 or export many of them at once.
+TradeLens is a complete charting app for NSE stocks and Binance crypto pairs. Chart any symbol, draw on it, add indicators, replay bars, print or export it, and, when you want to, lay your trade journal on top to review every entry and exit. It is a charting workstation first and a post-trade analysis tool second.
 
-It runs on your own machine at `http://127.0.0.1:8000`. Your trade journal never leaves your computer.
+It runs on your own machine at `http://127.0.0.1:8000`, with no account and no cloud. Your price data, drawings and trade journal never leave your computer.
 
 ![TradeLens main screen](docs/images/app.png)
 
@@ -10,12 +10,55 @@ It runs on your own machine at `http://127.0.0.1:8000`. Your trade journal never
 
 ## Features
 
+### Charting
+
 - **MarketSmith-style chart:**
   - OHLC bars (blue up, magenta down) on a log price scale.
   - SMA 21/55/100 and EMA 26/61.
   - A volume panel with its 50-day average.
   - A benchmark line (Nifty 50 for stocks, BTC for crypto) and a Relative Strength line.
   - A header with 50-day average volume, distance from the 52-week high, the 52-week range, and OH/OL for the visible window.
+
+The chart opens in the MarketSmith design above. Everything below is optional, and *Reset to default* in the settings
+and indicator dialogs brings the design back.
+
+- **Drawing tools** (left strip):
+  - The tools are trend line, ray, extended line, horizontal line and ray, vertical line, rectangle, parallel channel,
+    Fibonacci retracement, measure (price, % and bars), arrow and text note.
+  - Click a drawing to select it, then drag a handle or the whole drawing. A bar appears for colour, width, style,
+    extend, lock, clone and delete.
+  - Magnet snaps points to open/high/low/close. Shift keeps a line flat. ⌘/Ctrl+Z undoes and ⌘/Ctrl+Shift+Z redoes.
+  - Drawings are saved per symbol in `data/app/drawings.json`. They are anchored to dates, so they line up on
+    daily, weekly and monthly charts.
+- **Indicators** (*ƒx Indicators* or `I`):
+  - Overlays: any number of SMA/EMA, Bollinger Bands, Donchian, Keltner and SuperTrend.
+  - Oscillators in their own pane: RSI, MACD, Stochastic, ATR, ADX/DMI, OBV and rate of change.
+  - The benchmark, RS line and volume can be hidden or shown again.
+  - Hover a legend entry to hide it, change its settings or remove it.
+- **Chart settings** (⚙ or `,`):
+  - Chart type: OHLC bars, candles, Heikin Ashi, line or area.
+  - Scale: log, linear or percent.
+  - Price window: the design's window, or auto-scale.
+  - Also: grid, crosshair magnet, right margin, a dark theme, and on/off for the header, legend, tooltip, LOG labels and
+    trade arrows, and the trades table.
+- **Bar replay** (`R`):
+  - Click a bar to start there, or start just before the selected trade.
+  - Step with ← and →, play or pause with Space, and choose the speed.
+  - Trade arrows and drawings from after the replay date stay hidden.
+- **Ranges and navigation:** 1M to All, and *Go to date…* (`G`).
+- **Snapshot** (`S`): a PNG of the chart on screen, drawings included. Shift copies it to the clipboard.
+- **Hover info:** the OHLCV and moving-average readout is docked in a corner of the chart (top right by default) so it never
+  covers the bars. Move it to another corner, make it follow the cursor, or turn it off in *Chart settings*.
+- **Keyboard shortcuts:** every button shows its key when you hover it (for example *Next symbol (↓ / Space)*).
+  Press `?`, or use *Chart settings → Customize keyboard shortcuts…*, to add, remove or reassign keys. Your choices are saved.
+  Defaults: `↑` `↓`/`Space` previous/next symbol, `D` `W` `M` timeframe, `I` indicators, `,` settings, `R` replay, `S` snapshot,
+  `F` focus, `G` go to date, `L` watchlist, `T` trades table, `A` add to list, `/` search.
+- **Focus mode** (`F`) hides the sidebar and trade panel. The trades table can also be hidden on its own (`T`).
+
+### Trade review and workflow
+
+Load a trade journal and the same chart becomes a review tool. Skip the journal and everything above still works.
+
 - **Your trades on the chart:**
   - Each buy is a green arrowhead and each sell a red one, placed under the bar it happened on.
   - Select a trade and the other trades' arrows fade.
@@ -26,11 +69,8 @@ It runs on your own machine at `http://127.0.0.1:8000`. Your trade journal never
 - **Import:** load your journal JSON with the *Import trades…* button. Journal files named `trades*.json` in the project folder load automatically when the app starts.
 - **Search and watchlists:**
   - One search box covers every NSE stock and crypto pair; press `/` to focus it.
-  - An automatic *Traded* list, plus your own lists.
-  - ◀ ▶ or the ↑ ↓ keys step through the selected list.
-- **Screener list:** point the app at your screener's output (Excel or CSV, one row per stock) and it becomes a *Screener (auto)* list in the sidebar.
-  - Each row shows its RS rating, ▲ when the RS line is at a new high and ● for a strong blue dot; hover a row to see every column.
-  - The file is re-read whenever it changes, its stocks are included in *Refresh data*, and the export dialog has a *Screener* preset.
+  - An automatic *Traded* list, plus your own lists. The 🗑 button clears a list's symbols or deletes the list (on *Traded* it clears the imported trades).
+  - ◀ ▶, ↑ ↓ or Space step through the selected list.
 - **Daily, weekly and monthly views:** arrows land on the bar that contains the trade date.
 - **Print and export:**
   - *Print A4* opens a one-page A4 landscape PDF of the chart you are looking at.
@@ -98,16 +138,6 @@ Click *Import trades…* and choose `docs/demo/demo_trades.json`. Or copy it int
 ```bash
 TRADELENS_TRADES_DIR=/tmp/tradelens-demo TRADELENS_NO_AUTOIMPORT=1 PYTHONPATH=src .venv/bin/python -m post_analysis.app
 ```
-
-## Screener file
-
-Choose *Screener (auto)* in the sidebar and click *Set screener file…*, then paste the path. A macOS Finder alias works too. Or set it before starting the app:
-
-```bash
-export TRADELENS_SCREENER=/path/to/Screened_Stocks.xlsx
-```
-
-The first column named `Symbol`, `Ticker`, `Stock` or `Name` holds the stock; TradingView-style trailing commas and `NSE:` prefixes are removed. Every other column is shown in the row tooltip. The columns `RS_Rating`, `Strong_Blue_Dot` and `RS_At_New_High` also get badges in the list. The path is saved in `data/app/settings.json`, which is git-ignored, and the app only ever reads the file.
 
 ## Trade journal format
 
@@ -180,14 +210,17 @@ src/post_analysis/
     series.py            bars + indicators + benchmark + RS for one symbol (D/W/M)
     trades.py            journal import, P&L, markers, warnings
     watchlists.py        saved watchlists
-    screener.py          screener Excel/CSV -> sidebar list
+    screener.py          reads an Excel/CSV sheet with a Symbol column (API only; not shown in the UI)
+    drawings.py          saved drawings per symbol
     export.py            A4/PDF/JPG/PNG rendering, bulk ZIP / combined PDF
     market_data.py       parquet cache, NSE backup reader, symbol resolution
     adjust.py            split/bonus adjustment from NSE corporate actions
     upstox.py, binance.py, refresh.py   daily data refresh
 web/                     the browser UI (plain HTML/JS, no build step)
+  js/                    drawing tools, indicators, settings, replay, keyboard shortcuts
+  aurora.css             the visual theme
 tests/                   pytest suite
-docs/                    plan, demo journal, screenshots
+docs/                    plans, demo journal, screenshots
 ```
 
 ## Tests

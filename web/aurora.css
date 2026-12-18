@@ -1,0 +1,210 @@
+/* The Aurora look (from QuantForge's chart page), on screen only: rounded controls, the violet accent,
+   Plus Jakarta Sans + JetBrains Mono (web/fonts.css, served locally). The chart itself is still drawn by
+   app.js in the design's colours (indicators.py), and print / export keep the plain styles in styles.css. */
+@media screen {
+  :root {
+    --ink: #1E1B3A; --ink-soft: #4A4766; --ink-faint: #8C88A8;
+    --violet: #6D4AFF; --violet-deep: #5B3FD6; --pink: #D9477E;
+    --line: rgba(91, 63, 214, 0.12); --soft: rgba(91, 63, 214, 0.06); --hover: rgba(109, 74, 255, 0.08); --sel: rgba(109, 74, 255, 0.14);
+    --panel: #FBFAFF; --card: #fff;
+    --spring: cubic-bezier(0.3, 1.25, 0.5, 1);
+    --sans: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    --mono: 'JetBrains Mono', ui-monospace, monospace;
+  }
+  html, body { color: var(--ink); font: 12px/1.4 var(--sans); }
+
+  /* ---------- toolbar ---------- */
+  #toolbar { gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); flex-wrap: wrap; row-gap: 6px; }
+  #toolbar button, #tfs2 button, #sideBar button, #exportDlg button, #importDlg button, .btnlike {
+    height: 30px; padding: 0 11px; border: 1.5px solid var(--line); border-radius: 9px; background: var(--card); color: var(--ink-soft);
+    font: 600 12px var(--sans); cursor: pointer; display: inline-flex; align-items: center; gap: 4px;
+    transition: border-color .2s, color .2s, background .2s, transform .3s var(--spring); }
+  #toolbar button:hover, #tfs2 button:hover, #sideBar button:hover, #exportDlg button:hover, #importDlg button:hover, .btnlike:hover {
+    border-color: var(--violet); color: var(--violet-deep); }
+  #toolbar button:active, #tfs2 button:active, #sideBar button:active, #exportDlg button:active, #importDlg button:active { transform: scale(.95); }
+  #tfs2 button { margin-left: 4px; }
+  #starBtn { padding: 0 9px !important; font-size: 15px; } #starBtn.on { color: #E0A000; border-color: rgba(224, 160, 0, .5); }
+  #tools2 { gap: 6px; }
+  #refreshBtn { color: var(--violet-deep) !important; border-color: rgba(109, 74, 255, .35) !important; }
+
+  /* D / W / M: one segmented control with a white pill on the chosen timeframe */
+  #tfs { display: inline-flex; padding: 3px; border-radius: 10px; background: var(--soft); gap: 2px; }
+  #tfs button { height: 26px; min-width: 32px; margin: 0; padding: 0 9px; border: 0; border-radius: 7px; background: transparent; color: var(--ink-soft); justify-content: center; }
+  #tfs button:hover { color: var(--violet-deep); background: transparent; }
+  #tfs button.on { background: var(--card); color: var(--violet-deep); border: 0; box-shadow: 0 2px 8px rgba(76, 52, 170, .16); }
+
+  #toolbar input, #toolbar select, #panelbar select, #panelbar input:not([type=checkbox]), #sideBar select, #exportDlg select,
+  #exportDlg input:not([type]):not([type=checkbox]):not([type=radio]), #exportDlg input[type=number], #dlg select, #dlg input[type=number], #dlg input:not([type]) {
+    height: 30px; padding: 0 10px; border: 1.5px solid var(--line); border-radius: 9px; background: var(--card); color: var(--ink);
+    font: 12px var(--sans); transition: border-color .2s, box-shadow .2s; }
+  #toolbar input:focus, #toolbar select:focus, #panelbar select:focus, #panelbar input:focus, #sideBar select:focus, #exportDlg input:focus,
+  #exportDlg select:focus, #dlg input:focus, #dlg select:focus, #importDlg textarea:focus {
+    outline: none; border-color: var(--violet); box-shadow: 0 0 0 3px rgba(109, 74, 255, .14); }
+  #toolbar #symbol { width: 240px; padding-left: 30px !important;
+    background: var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' fill='none' stroke='%238C88A8' stroke-width='2'%3E%3Ccircle cx='6' cy='6' r='4.5'/%3E%3Cpath d='M9.5 9.5L13 13' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat 10px center / 13px; }
+  #mkt { font: 600 10px var(--mono); color: var(--ink-faint); }
+  #status, #build { color: var(--ink-faint); }
+  #tradeCount { color: var(--ink); }
+  #suggest { top: calc(100% + 6px); border: 1px solid var(--line); border-radius: 12px; padding: 4px; box-shadow: 0 16px 40px rgba(40, 25, 110, .18); }
+  #suggest div { border-radius: 8px; padding: 6px 9px; }
+  #suggest div.act, #suggest div:hover { background: var(--hover); }
+  #suggest .head { background: transparent; color: var(--ink-faint); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; font-size: 9px; }
+
+  #chips { padding: 8px 14px; gap: 6px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  #chips .lbl { color: var(--ink-faint); font-size: 10px; text-transform: uppercase; letter-spacing: .06em; }
+  #chips button { height: 24px; padding: 0 10px; border: 1.5px solid var(--line); border-radius: 999px; font-weight: 600; transition: background .2s, border-color .2s; }
+  #chips button:hover { background: var(--hover); }
+  #chips button.on { background: var(--violet); color: #fff; border-color: var(--violet); }
+  #chips button.on small { color: rgba(255, 255, 255, .75); }
+  #chips button.open { border-color: var(--violet); }
+  #toast { background: var(--ink); border-radius: 12px; box-shadow: 0 14px 36px rgba(30, 20, 80, .3); }
+
+  /* ---------- watchlist ---------- */
+  #side { width: 200px; background: var(--panel); border-right: 1px solid var(--line); }
+  #sideBar { gap: 4px; padding: 8px; border-bottom: 1px solid var(--line); }
+  #sideBar button { padding: 0 8px; }
+  #listItems { padding: 4px; }
+  #listItems div { padding: 6px 9px; border-bottom: 0; border-radius: 8px; transition: background .15s; }
+  #listItems div:hover { background: var(--hover); }
+  #listItems div.cur { background: var(--sel); color: var(--violet-deep); }
+  #listItems .dot { color: var(--violet); } #listItems .empty { color: var(--ink-faint); }
+  #listItems .rs { color: var(--violet-deep); font-family: var(--mono); }
+  #listItems .scrinfo { border-radius: 8px; background: var(--soft); border: 0; margin-bottom: 4px; }
+
+  #sideToggle { width: 30px; padding: 0 !important; display: inline-grid !important; place-items: center; }
+  #sideToggle.on { color: var(--violet-deep); border-color: rgba(109, 74, 255, .35); background: var(--hover); }
+
+  /* ---------- drawing tools strip ---------- */
+  #tools { width: 44px; background: var(--panel); border-right: 1px solid var(--line); gap: 3px; padding: 8px 0; }
+  #tools button { width: 32px; height: 30px; border-radius: 8px; color: var(--ink-soft); transition: background .15s, color .15s, transform .3s var(--spring); }
+  #tools button:hover { background: var(--hover); color: var(--violet-deep); }
+  #tools button:active { transform: scale(.92); }
+  #tools button.on { background: var(--sel); border-color: transparent; color: var(--violet-deep); box-shadow: inset 0 0 0 1.5px rgba(109, 74, 255, .35); }
+  #tools .sep { border-color: var(--line); }
+
+  /* ---------- chart surroundings ---------- */
+  #tip { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; box-shadow: 0 10px 26px rgba(40, 25, 110, .14); font-family: var(--sans); }
+  #tip b { font-family: var(--mono); font-weight: 600; }
+  #legend { font-family: var(--sans); font-size: 11px; gap: 6px; flex-wrap: wrap; left: 10px; top: 6px; right: 70px; }
+  #legend span { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 10px 0 8px; border-radius: 999px; font-weight: 600; color: var(--ink);
+    background: rgba(255, 255, 255, .82); border: 1px solid var(--line); backdrop-filter: blur(6px); box-shadow: 0 1px 3px rgba(40, 25, 110, .06); transition: border-color .15s, box-shadow .15s; }
+  #legend span:hover { border-color: var(--violet); box-shadow: 0 2px 8px rgba(91, 63, 214, .15); }
+  #legend i { width: 12px; height: 0; border-top-width: 3px; border-radius: 3px; margin: 0; flex: none; }
+  body.dark #legend span { background: rgba(30, 34, 45, .82); }
+  .ctl b { border-radius: 5px; } .ctl b:hover { background: var(--hover); color: var(--violet-deep); }
+  .plegend { border-radius: 6px; font-family: var(--sans); }
+  .plegend span { font-family: var(--mono); }
+  #drawbar { border: 1px solid var(--line); border-radius: 12px; padding: 5px 8px; gap: 5px; box-shadow: 0 12px 30px rgba(40, 25, 110, .18); }
+  #drawbar .dname { color: var(--ink); }
+  #drawbar button, #drawbar select { height: 26px; border: 1.5px solid var(--line); border-radius: 7px; background: var(--card); color: var(--ink-soft); font: 600 12px var(--sans); }
+  #drawbar button:hover { border-color: var(--violet); color: var(--violet-deep); }
+  #drawbar button.on { background: var(--sel); border-color: rgba(109, 74, 255, .35); color: var(--violet-deep); }
+  #drawbar input[type=color] { height: 26px; border: 1.5px solid var(--line); border-radius: 7px; }
+  #rangebar { padding: 5px 0 6px; gap: 3px; }
+  #rangebar button { height: 24px; padding: 0 9px; border-radius: 7px; font: 600 11px var(--sans); color: var(--ink-soft); }
+  #rangebar button:hover { background: var(--hover); color: var(--violet-deep); }
+  #gotoBtn { color: var(--violet-deep) !important; }
+  #replaybar { background: var(--soft); border: 1px solid rgba(109, 74, 255, .22); border-radius: 12px; padding: 6px 10px; gap: 7px; }
+  #replaybar b { color: var(--violet-deep); }
+  #replaybar button, #replaybar select { height: 26px; border: 1.5px solid var(--line); border-radius: 7px; background: var(--card); color: var(--ink-soft); font: 600 11px var(--sans); }
+  #replaybar button:hover:not(:disabled) { border-color: var(--violet); color: var(--violet-deep); }
+  #replaybar .pos { font-family: var(--mono); color: var(--ink-soft); }
+  .rpl { background: linear-gradient(90deg, var(--violet), var(--pink)); border-radius: 999px; padding: 2px 8px; font: 700 9px var(--sans); letter-spacing: .06em; }
+
+  /* Header: name, price and each figure in its own column across the full width. The cells
+     app.js writes keep their order; on screen they are placed in a grid instead of at fixed spots. */
+  #header { height: auto; display: grid; grid-auto-flow: dense; align-items: baseline; column-gap: 0;
+    grid-template-columns: auto auto auto repeat(4, minmax(0, 1fr)); padding: 12px 4px 10px; }
+  #header[hidden] { display: none; }
+  #header .abs { position: static; width: auto !important; white-space: nowrap; }
+  #header .abs:nth-child(1) { grid-area: 1 / 1; font-size: 20px !important; font-weight: 800 !important; letter-spacing: -.01em; padding-right: 28px; }
+  #header .abs:nth-child(2) { grid-area: 2 / 1; color: var(--ink-faint) !important; font-size: 11px !important; }
+  #header .abs:nth-child(11) { grid-area: 1 / 2 / 2 / 4; font: 700 20px var(--mono) !important; padding-right: 28px; }
+  #header .abs:nth-child(12) { grid-area: 2 / 2; font: 700 11.5px var(--mono) !important; padding-right: 10px; }
+  #header .abs:nth-child(13) { grid-area: 2 / 3; font: 700 11.5px var(--mono) !important; padding-right: 28px; }
+  #header .abs:nth-child(3) { grid-area: 1 / 4; } #header .abs:nth-child(4) { grid-area: 2 / 4; }
+  #header .abs:nth-child(5) { grid-area: 1 / 5; } #header .abs:nth-child(6) { grid-area: 2 / 5; }
+  #header .abs:nth-child(7) { grid-area: 1 / 6; } #header .abs:nth-child(8) { grid-area: 2 / 6; }
+  #header .abs:nth-child(9) { grid-area: 1 / 7; } #header .abs:nth-child(10) { grid-area: 2 / 7; }
+  /* figure labels: small caps over the value, a thin line between columns */
+  #header .abs:nth-child(3), #header .abs:nth-child(5), #header .abs:nth-child(7) {
+    color: var(--ink-faint); font-size: 9.5px !important; font-weight: 700 !important; text-transform: uppercase; letter-spacing: .06em; }
+  #header .abs:nth-child(n+3):nth-child(-n+10) { border-left: 1px solid var(--line); padding-left: 16px; text-align: left !important; }
+  #header .abs:nth-child(4), #header .abs:nth-child(6), #header .abs:nth-child(8), #header .abs:nth-child(10) { padding-top: 3px; }
+  #header .abs:nth-child(4), #header .abs:nth-child(6), #header .abs:nth-child(8) { font: 600 13px var(--mono) !important; }
+  #header .abs:nth-child(9), #header .abs:nth-child(10) { font: 700 12px var(--mono) !important; }
+  #header .abs:nth-child(9) { padding-top: 0; }
+
+  /* ---------- trade panel ---------- */
+  #panel { border-top: 1px solid var(--line); height: 240px; }
+  #panel.collapsed { height: 44px; }
+  #panelbar { height: 44px; gap: 8px; padding: 6px 14px; border-bottom: 1px solid var(--line); }
+  #panelbar b { font-size: 13px; }
+  #panelbar label { display: inline-flex; align-items: center; gap: 5px; color: var(--ink-soft); white-space: nowrap; }
+  #panelbar input[type=checkbox], #exportDlg input[type=checkbox], #exportDlg input[type=radio], #dlg input[type=checkbox], #dlg input[type=radio] { accent-color: var(--violet); }
+  #panelToggle { width: 30px; height: 30px; border-radius: 9px; color: var(--ink-soft); transition: background .2s, transform .3s var(--spring); }
+  #panelToggle:hover { background: var(--hover); }
+  #totals { color: var(--ink-soft); font: 11px var(--mono); }
+  #tradetable { font-size: 11.5px; }
+  #tradetable th { background: var(--panel); color: var(--ink-faint); font-size: 10px; letter-spacing: .06em; text-transform: uppercase; padding: 7px 10px; border-bottom: 1px solid var(--line); }
+  #tradetable td { padding: 6px 10px; border-bottom: 1px solid rgba(91, 63, 214, .06); font-variant-numeric: tabular-nums; }
+  #tradetable tbody tr:hover { background: var(--hover); } #tradetable tbody tr.sel { background: var(--sel); }
+  #tradeEmpty { color: var(--ink-faint); padding: 22px 16px; text-align: center; }
+  .tag { border: 0; border-radius: 999px; padding: 1px 7px; background: var(--soft); color: var(--ink-soft); font-weight: 600; }
+
+  /* ---------- dialogs (export, import, indicators, settings, shortcuts) ---------- */
+  #exportOverlay, #importOverlay, #dlgOverlay { background: rgba(30, 27, 58, .42); backdrop-filter: blur(4px); }
+  #exportDlg, #importDlg, #dlg { border: 0; border-radius: 18px; box-shadow: 0 30px 80px rgba(30, 20, 80, .35); animation: dlg .45s var(--spring) both; }
+  #exportDlg, #importDlg { padding: 22px 24px; }
+  @keyframes dlg { from { opacity: 0; transform: translateY(12px) scale(.96); } }
+  #exportDlg h3, #importDlg h3, #dlg .dlghead h3 { font-size: 17px; letter-spacing: -.01em; margin-bottom: 12px; }
+  #dlg .dlghead { padding: 18px 22px 6px; border-bottom: 0; } #dlg .dlghead h3 { margin: 0; }
+  #dlg .dlghead .x { width: 30px; height: 30px; border-radius: 9px; border: 0; background: none; color: var(--ink-faint); transition: background .2s; }
+  #dlg .dlghead .x:hover { background: var(--hover); color: var(--violet-deep); }
+  #dlg .dlgbody { padding: 8px 22px 20px; }
+  #exportDlg .k, #dlg .row .k { color: var(--ink-faint); font-size: 11px; text-transform: uppercase; letter-spacing: .05em; }
+  #dlg h4 { color: var(--ink-faint); font-size: 10px; letter-spacing: .06em; }
+  #dlg button { height: 30px; padding: 0 12px; border: 1.5px solid var(--line); border-radius: 9px; background: var(--card); color: var(--ink-soft); font: 600 12px var(--sans); }
+  #dlg button:hover { border-color: var(--violet); color: var(--violet-deep); }
+  #exportDlg button.primary, #dlg button.primary { color: #fff; border: 0; background: linear-gradient(90deg, var(--violet), #8A5BFF 55%, var(--pink)); padding: 0 20px;
+    box-shadow: 0 8px 20px rgba(109, 74, 255, .3); }
+  #exportDlg button.primary:hover, #dlg button.primary:hover { color: #fff; }
+  #dlg button.link { border: 0; background: none; color: var(--violet-deep); padding: 0; height: auto; margin-top: 8px; }
+  #dlg button.add { height: auto; border: 0; border-radius: 8px; padding: 7px 9px; font-weight: 500; color: var(--ink); }
+  #dlg button.add:hover { background: var(--hover); color: var(--violet-deep); }
+  #dlg button.add small { color: var(--ink-faint); font-size: 10px; }
+  #stQ { height: 36px !important; border-radius: 10px !important; padding-left: 30px !important;
+    background: var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' fill='none' stroke='%238C88A8' stroke-width='2'%3E%3Ccircle cx='6' cy='6' r='4.5'/%3E%3Cpath d='M9.5 9.5L13 13' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat 10px center / 13px !important; }
+  .strow { border-bottom: 0; border-radius: 8px; padding: 5px 6px; } .strow:hover { background: var(--hover); }
+  .strow .sw { border-radius: 4px; }
+  table.keys td { border-color: var(--line); padding: 5px 6px; }
+  kbd { font-family: var(--mono); background: var(--soft); border: 1px solid var(--line); border-radius: 5px; padding: 1px 6px; color: var(--violet-deep); }
+  #xList { border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; }
+  #importDlg textarea { border: 1.5px solid var(--line); border-radius: 10px; padding: 8px; }
+  #fileList button { width: 100%; justify-content: flex-start; margin: 3px 0; }
+
+  body.noside #stage { padding-left: 14px; }
+
+  /* ---------- dark theme: same Aurora shapes on the dark chart colours ---------- */
+  body.dark {
+    --ink: #E6E4F5; --ink-soft: #B9B5D6; --ink-faint: #8A86A8; --line: rgba(160, 140, 255, .16); --soft: rgba(160, 140, 255, .08);
+    --hover: rgba(140, 115, 255, .14); --sel: rgba(140, 115, 255, .24); --panel: #161a26; --card: #1e222d; --violet-deep: #A891FF;
+  }
+  body.dark #toolbar, body.dark #panel { background: #131722; }
+  body.dark #chips button:not(.on) { background: var(--card); color: var(--ink); }
+  body.dark #chips button.nodata { color: #ff6b6b; }
+  body.dark #suggest, body.dark #drawbar, body.dark #dlg, body.dark #exportDlg, body.dark #importDlg, body.dark #tip { background: var(--card); }
+
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+}
+
+#listRename.off, #listDel.off { opacity: .4; }
+
+/* keyboard shortcut editor */
+.keyhint { margin: 0 0 8px; color: var(--ink-faint); font-size: 12px; }
+.keyfixed { margin: 14px 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-faint); }
+.keys .kb { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.keys kbd { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--card, #fff); font-family: var(--mono); font-size: 11px; }
+.keys .kx { cursor: pointer; opacity: .45; font-weight: 400; } .keys .kx:hover { opacity: 1; color: #d33; }
+.keys .kadd { height: 22px; padding: 0 8px; border: 1px dashed var(--line); border-radius: 6px; background: none; cursor: pointer; color: var(--ink-faint); }
+.keys .kadd:hover, .keys .kadd.on { border-color: var(--violet); color: var(--violet-deep); }

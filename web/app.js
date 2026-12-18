@@ -6,7 +6,8 @@ const $ = (id) => document.getElementById(id);
 
 let D = null;            // design
 let chart = null, S = {}; // chart + series
-let P = null;            // current payload
+let P = null;            // current payload (the replay slice while replaying)
+let PF = null;           // full payload of the current symbol
 let COLOR_BY_IDX = [];
 let TRADES = [];           // enriched trades from /api/trades
 let MARKERS = [];          // [{idx, side, qty, price, tradeId}] for the current symbol/timeframe
@@ -77,31 +78,9 @@ class OhlcRenderer {
         c.moveTo(x, Math.round(yc * vr) + half); c.lineTo(x + tick, Math.round(yc * vr) + half);
         c.stroke();
       }
-      this._markers(c, conv, bars, visibleRange, hr, vr);
     });
   }
 }
-OhlcRenderer.prototype._markers = function (c, conv, bars, vr_, hr, vr) {
-  const size = D.sizes.arrow * 1.45 * hr;          // ARROW_SIZE is in points; ~1.45 px per point on screen
-  const byBar = new Map();
-  for (const m of MARKERS) (byBar.get(m.idx) || byBar.set(m.idx, []).get(m.idx)).push(m);
-  for (const [idx, list] of byBar) {
-    if (idx < vr_.from || idx >= vr_.to || !bars[idx]) continue;
-    const y0 = conv(bars[idx].originalData.low * 0.985);
-    if (y0 === null) continue;
-    const x = Math.round(bars[idx].x * hr);
-    ["buy", "sell"].forEach((side, k) => {
-      const group = list.filter((m) => m.side === side);
-      if (!group.length) return;
-      const dim = SELECTED !== null && !group.some((m) => m.tradeId === SELECTED);
-      const y = y0 * vr + size * 0.15 + (side === "sell" && list.some((m) => m.side === "buy") ? size * 1.25 : 0);
-      c.globalAlpha = dim ? 0.25 : 1;
-      c.fillStyle = side === "buy" ? D.colors.buy : D.colors.sell;
-      c.beginPath(); c.moveTo(x, y); c.lineTo(x - size / 2, y + size * 0.9); c.lineTo(x + size / 2, y + size * 0.9); c.closePath(); c.fill();
-      c.globalAlpha = 1;
-    });
-  }
-};
 class OhlcView {
   constructor() { this._r = new OhlcRenderer(); }
   renderer() { return this._r; }
@@ -111,21 +90,67 @@ class OhlcView {
   defaultOptions() { return { lastValueVisible: false, priceLineVisible: false }; }
 }
 
-// ---------- chart construction ----------
+// ---------- trade arrows: a primitive on the price series, so they show with every chart type ----------
+class TradeArrows {
+  constructor() {
+    this._view = { zOrder: () => "normal", renderer: () => ({ draw: (t) => t.useBitmapCoordinateSpace((sc) => this.draw(sc)) }) };
+  }
+  attached({ requestUpdate }) { this._req = requestUpdate; }
+  detached() { this._req = null; }
+  updateAllViews() {}
+  paneViews() { return [this._view]; }
+  update() { this._req && this._req(); }
+  draw({ context: c, horizontalPixelRatio: hr, verticalPixelRatio: vr }) {
+    if (!P || !SET.show.trades || !MARKERS.length) return;
+    const ts = chart.timeScale(), r = ts.getVisibleLogicalRange();
+    if (!r) return;
+    const size = D.sizes.arrow * 1.45 * hr;          // ARROW_SIZE is in points; ~1.45 px per point on screen
+    const byBar = new Map();
+    for (const m of MARKERS) (byBar.get(m.idx) || byBar.set(m.idx, []).get(m.idx)).push(m);
+    for (const [idx, list] of byBar) {
+      if (idx < r.from - 1 || idx > r.to + 1) continue;
+      const xm = ts.logicalToCoordinate(idx), y0 = S.main.priceToCoordinate(P.low[idx] * 0.985);
+      if (xm === null || y0 === null) continue;
+      const x = Math.round(xm * hr);
+      ["buy", "sell"].forEach((side) => {
+        const group = list.filter((m) => m.side === side);
+        if (!group.length) return;
+        const dim = SELECTED !== null && !group.some((m) => m.tradeId === SELECTED);
+        const y = y0 * vr + size * 0.15 + (side === "sell" && list.some((m) => m.side === "buy") ? size * 1.25 : 0);
+        c.globalAlpha = dim ? 0.25 : 1;
+        c.fillStyle = side === "buy" ? D.colors.buy : D.colors.sell;
+        c.beginPath(); c.moveTo(x, y); c.lineTo(x - size / 2, y + size * 0.9); c.lineTo(x + size / 2, y + size * 0.9); c.closePath(); c.fill();
+        c.globalAlpha = 1;
+      });
+    }
+  }
+}
+
+// ---------- chart construction (driven by SET + STUDIES; defaults = the frozen design) ----------
+let TRADE_PRIM = null, PANE = {}, STUDY_SERIES = {}, STUDY_OUT = {};
+const fmtStudy = (v) => (Math.abs(v) >= 1e5 ? humanize(Math.abs(v), P ? P.kind : "stock").replace(/^/, v < 0 ? "-" : "") : Math.abs(v) >= 100 ? v.toFixed(1) : v.toFixed(2));
+
 function buildChart() {
+  const keep = chart && P ? chart.timeScale().getVisibleLogicalRange() : null;
   if (chart) { chart.remove(); chart = null; }
-  const c = D.colors;
+  const c = D.colors, th = themeColors();
+  document.body.classList.toggle("dark", SET.theme === "dark");
+  if ($("ctype")) $("ctype").value = SET.chartType;
+  const mode = { log: LW.PriceScaleMode.Logarithmic, linear: LW.PriceScaleMode.Normal, percent: LW.PriceScaleMode.Percentage }[SET.scale];
+  const gridLine = { visible: SET.grid, color: th.grid, style: LW.LineStyle.Dotted };
   chart = LW.createChart($("chart"), {
     autoSize: true,
-    layout: { background: { color: "#fff" }, textColor: c.axis, fontSize: 11,
-              panes: { separatorColor: c.axis, separatorHoverColor: c.axis, enableResize: false } },
-    grid: { vertLines: { color: c.grid, style: LW.LineStyle.Dotted }, horzLines: { color: c.grid, style: LW.LineStyle.Dotted } },
-    rightPriceScale: { borderColor: c.axis, mode: LW.PriceScaleMode.Logarithmic },
-    timeScale: { borderColor: c.axis, rightOffset: 4, tickMarkFormatter: (t) => fmtDate(typeof t === "string" ? t : "") || "" },
-    crosshair: { mode: LW.CrosshairMode.Normal },
+    layout: { background: { color: th.bg }, textColor: th.text, fontSize: 11,
+              panes: { separatorColor: th.axis, separatorHoverColor: th.axis, enableResize: true } },
+    grid: { vertLines: gridLine, horzLines: gridLine },
+    rightPriceScale: { borderColor: th.axis, mode },
+    timeScale: { borderColor: th.axis, rightOffset: SET.rightOffset, tickMarkFormatter: (t) => fmtDate(typeof t === "string" ? t : "") || "" },
+    crosshair: { mode: SET.crosshair === "magnet" ? LW.CrosshairMode.Magnet : LW.CrosshairMode.Normal },
   });
+  S = {}; STUDY_SERIES = {}; PANE = {};
   // The matplotlib render zooms the price axis to [lowest low x0.8, highest high x1.06] of the window
-  const priceRange = () => {
+  const priceRange = (orig) => {
+    if (!SET.fixedWindow) return orig();
     const r = chart.timeScale().getVisibleLogicalRange();
     if (!r || !P) return null;
     const a = Math.max(0, Math.floor(r.from)), b = Math.min(P.time.length - 1, Math.ceil(r.to));
@@ -133,14 +158,18 @@ function buildChart() {
     for (let i = a; i <= b; i++) { lo = Math.min(lo, P.low[i]); hi = Math.max(hi, P.high[i]); }
     return isFinite(lo) ? { priceRange: { minValue: lo * 0.8, maxValue: hi * 1.06 } } : null;
   };
-  S.bars = chart.addCustomSeries(new OhlcView(), {
-    autoscaleInfoProvider: priceRange,
-    priceFormat: { type: "custom", formatter: (v) => num(v), minMove: 0.01 },
-  }, 0);
-  S.ma = D.movingAverages.map((m) => chart.addSeries(LW.LineSeries, {
-    color: m.color, lineWidth: 1, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false,
-    autoscaleInfoProvider: () => null,
-  }, 0));
+  const main = { autoscaleInfoProvider: priceRange, priceFormat: { type: "custom", formatter: (v) => num(v), minMove: 0.01 },
+                 lastValueVisible: false, priceLineVisible: false };
+  switch (SET.chartType) {
+    case "candles": case "heikin":
+      S.main = chart.addSeries(LW.CandlestickSeries, { ...main, upColor: c.up, downColor: c.down, borderUpColor: c.up, borderDownColor: c.down,
+                                                       wickUpColor: c.up, wickDownColor: c.down }, 0); break;
+    case "line": S.main = chart.addSeries(LW.LineSeries, { ...main, color: c.up, lineWidth: 2, crosshairMarkerVisible: false }, 0); break;
+    case "area": S.main = chart.addSeries(LW.AreaSeries, { ...main, lineColor: c.up, topColor: c.up + "40", bottomColor: c.up + "05", lineWidth: 2,
+                                                          crosshairMarkerVisible: false }, 0); break;
+    default: S.main = chart.addCustomSeries(new OhlcView(), main, 0);
+  }
+  S.bars = S.main;
   // Benchmark (top band) and RS (bottom band): own hidden log scales, like the inset axes in the JPG
   const overlay = (id, color, width, band) => {
     const s = chart.addSeries(LW.LineSeries, {
@@ -150,45 +179,81 @@ function buildChart() {
       scaleMargins: { top: 1 - band[1], bottom: band[0] } });
     return s;
   };
-  S.bench = overlay("bench", c.benchmark, Math.max(1, Math.round(D.sizes.benchLineWidth)), D.bands.benchmark);
-  S.rs = overlay("rs", c.rs, Math.max(1, Math.round(D.sizes.rsLineWidth)), D.bands.rs);
-
-  const volFmt = { type: "custom", formatter: (v) => humanize(v, P ? P.kind : "stock"), minMove: 1 };
-  S.vol = chart.addCustomSeries(new VolumeView(), {
-    priceFormat: volFmt,
-    autoscaleInfoProvider: () => {
-      const r = chart.timeScale().getVisibleLogicalRange();
-      if (!r || !P) return null;
-      const a = Math.max(0, Math.floor(r.from)), b = Math.min(P.time.length - 1, Math.ceil(r.to));
-      let lo = Infinity, hi = 0;
-      for (let i = a; i <= b; i++) { const v = P.volume[i]; if (v > 0) { lo = Math.min(lo, v); hi = Math.max(hi, v); } }
-      return isFinite(lo) ? { priceRange: { minValue: Math.max(lo * 0.6, 1), maxValue: hi * 1.3 } } : null;
-    },
-  }, 1);
-  S.volAvg = chart.addSeries(LW.LineSeries, {
-    color: c.volumeAvg, lineWidth: 1, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false,
-    autoscaleInfoProvider: () => null, priceFormat: volFmt,
-  }, 1);
-  // Black last-value tags (as in the JPG): invisible lines whose only job is the axis label
-  const tag = (pane, fmt) => chart.addSeries(LW.LineSeries, { color: "#000", lineVisible: false, lastValueVisible: true,
+  const lineOpts = (color, width, extra = {}) => ({ color, lineWidth: width, lastValueVisible: false, priceLineVisible: false,
+                                                     crosshairMarkerVisible: false, ...extra });
+  for (const s of STUDIES) {
+    if (!s.on) continue;
+    const T = STUDY_TYPES[s.type];
+    if (s.type === "benchmark") S.bench = overlay("bench", c.benchmark, Math.max(1, Math.round(D.sizes.benchLineWidth)), D.bands.benchmark);
+    else if (s.type === "rs") S.rs = overlay("rs", c.rs, Math.max(1, Math.round(D.sizes.rsLineWidth)), D.bands.rs);
+    else if (T.pane === "price")
+      STUDY_SERIES[s.id] = T.plots.map((p) => chart.addSeries(LW.LineSeries, lineOpts(s.colors[p.key], s.width, {
+        autoscaleInfoProvider: () => null, ...(p.style === "dots" ? { lineType: LW.LineType.WithSteps, lineWidth: Math.max(2, s.width) } : {}) }), 0));
+  }
+  const tag = (pane, fmt) => chart.addSeries(LW.LineSeries, { color: th.tag, lineVisible: false, lastValueVisible: true,
     priceLineVisible: false, crosshairMarkerVisible: false, autoscaleInfoProvider: () => null, ...(fmt ? { priceFormat: fmt } : {}) }, pane);
   S.priceTag = tag(0);
-  S.volTag = tag(1, volFmt);
-  chart.priceScale("right", 1).applyOptions({ mode: LW.PriceScaleMode.Logarithmic, borderColor: c.axis });
+
+  let pane = 1;
+  const vol = STUDIES.find((s) => s.type === "volume" && s.on);
+  if (vol) {
+    PANE.volume = pane;
+    const volFmt = { type: "custom", formatter: (v) => humanize(v, P ? P.kind : "stock"), minMove: 1 };
+    S.vol = chart.addCustomSeries(new VolumeView(), {
+      priceFormat: volFmt,
+      autoscaleInfoProvider: () => {
+        const r = chart.timeScale().getVisibleLogicalRange();
+        if (!r || !P) return null;
+        const a = Math.max(0, Math.floor(r.from)), b = Math.min(P.time.length - 1, Math.ceil(r.to));
+        let lo = Infinity, hi = 0;
+        for (let i = a; i <= b; i++) { const v = P.volume[i]; if (v > 0) { lo = Math.min(lo, v); hi = Math.max(hi, v); } }
+        return isFinite(lo) ? { priceRange: { minValue: Math.max(lo * 0.6, 1), maxValue: hi * 1.3 } } : null;
+      },
+    }, pane);
+    if (vol.inputs.avg) S.volAvg = chart.addSeries(LW.LineSeries, lineOpts(c.volumeAvg, 1, { autoscaleInfoProvider: () => null, priceFormat: volFmt }), pane);
+    S.volTag = tag(pane, volFmt);
+    chart.priceScale("right", pane).applyOptions({ mode: LW.PriceScaleMode.Logarithmic, borderColor: th.axis });
+    pane++;
+  }
+  const studyFmt = { type: "custom", formatter: (v) => fmtStudy(v), minMove: 0.01 };
+  for (const s of STUDIES) {
+    const T = STUDY_TYPES[s.type];
+    if (!s.on || T.pane !== "own") continue;
+    PANE[s.id] = pane;
+    STUDY_SERIES[s.id] = T.plots.map((p, k) => {
+      const range = k === 0 && T.range ? { autoscaleInfoProvider: () => ({ priceRange: { minValue: T.range[0], maxValue: T.range[1] } }) } : {};
+      return p.style === "hist"
+        ? chart.addSeries(LW.HistogramSeries, { color: s.colors[p.key], priceLineVisible: false, lastValueVisible: false, priceFormat: studyFmt, ...range }, pane)
+        : chart.addSeries(LW.LineSeries, lineOpts(s.colors[p.key], s.width, { priceFormat: studyFmt, lastValueVisible: true, ...range }), pane);
+    });
+    for (const lv of s.levels || [])
+      STUDY_SERIES[s.id][0].createPriceLine({ price: lv, color: th.muted, lineStyle: LW.LineStyle.Dashed, lineWidth: 1, axisLabelVisible: false });
+    chart.priceScale("right", pane).applyOptions({ mode: LW.PriceScaleMode.Normal, borderColor: th.axis, scaleMargins: { top: 0.12, bottom: 0.08 } });
+    pane++;
+  }
   const panes = chart.panes();
-  panes[0].setStretchFactor(3.2);
-  panes[1].setStretchFactor(1);
+  panes[0].setStretchFactor(3.2 + Math.max(0, panes.length - 2) * 0.8);   // keep the price pane dominant as oscillators are added
+  for (let k = 1; k < panes.length; k++) panes[k].setStretchFactor(1);
+
+  TRADE_PRIM = new TradeArrows();
+  S.main.attachPrimitive(TRADE_PRIM);
+  DRAW.attach(S.main);
   chart.timeScale().subscribeVisibleLogicalRangeChange(updateHeader);
   chart.subscribeCrosshairMove(onCrosshair);
+  chart.subscribeClick(onChartClick);
+  if (keep && P) { applyData(); chart.timeScale().setVisibleLogicalRange(keep); }
 }
 
 // ---------- data -> series ----------
-const series = (arr, key) => P.time.map((t, i) => ({ time: t, value: arr[i] })).filter((p) => p.value !== null && p.value !== undefined);
+const series = (arr) => P.time.map((t, i) => ({ time: t, value: arr[i] })).filter((p) => p.value !== null && p.value !== undefined);
 
 function placeLog() {
-  const el = chart.panes()[1].getHTMLElement();
-  if (!el) return;
-  $("logv").style.top = (el.getBoundingClientRect().top - $("chartwrap").getBoundingClientRect().top + 4) + "px";
+  $("logp").hidden = !(SET.show.logLabels && SET.scale === "log");
+  const vp = PANE.volume !== undefined && chart.panes()[PANE.volume];
+  const el = vp && vp.getHTMLElement();
+  $("logv").hidden = !(el && SET.show.logLabels);
+  if (el) $("logv").style.top = (el.getBoundingClientRect().top - $("chartwrap").getBoundingClientRect().top + 4) + "px";
+  renderPaneLegends(LAST_HOVER);
 }
 
 // Daily: the leg's own bar (or the last bar before it). Weekly/monthly: the bar that contains the date.
@@ -201,55 +266,120 @@ function barIndexFor(date) {
 function placeMarkers() {
   MARKERS = [];
   if (!P) return;
+  const end = P.time[P.time.length - 1];
   for (const tr of TRADES.filter((x) => x.ticker === P.symbol && x.market === P.market))
     for (const m of tr.markers) {
       if (m.hidden) continue;
+      if (REPLAY.on && m.date > end) continue;          // replay: a trade appears only once its bar is revealed
       const idx = barIndexFor(m.date);
       if (idx >= 0) MARKERS.push({ idx, side: m.side, qty: m.qty, price: m.price, tradeId: tr.id, fut: tr.is_fut });
     }
-  S.bars && S.bars.applyOptions({});   // repaint
+  TRADE_PRIM && TRADE_PRIM.update();
 }
 
-function setData() {
+function mainBars() {
+  const up = (i) => P.open[i] < P.close[i];
+  switch (SET.chartType) {
+    case "heikin": {
+      const h = TA.heikinAshi(P);
+      return P.time.map((t, i) => ({ time: t, open: h.open[i], high: h.high[i], low: h.low[i], close: h.close[i] }));
+    }
+    case "line": case "area": return P.time.map((t, i) => ({ time: t, value: P.close[i] }));
+    default: return P.time.map((t, i) => ({ time: t, open: P.open[i], high: P.high[i], low: P.low[i], close: P.close[i],
+                                            color: up(i) ? D.colors.up : D.colors.down }));
+  }
+}
+
+// Push P (the full payload, or the replay slice) into every series. Keeps the visible range.
+function applyData() {
   const n0 = P.time.length;
   const up = (i) => P.open[i] < P.close[i];
-  S.bars.setData(P.time.map((t, i) => ({ time: t, open: P.open[i], high: P.high[i], low: P.low[i], close: P.close[i],
-    color: up(i) ? D.colors.up : D.colors.down })));
-  D.movingAverages.forEach((m, k) => S.ma[k].setData(series(P.ma[m.kind + m.period])));
   COLOR_BY_IDX = P.time.map((t, i) => (up(i) ? D.colors.up : D.colors.down));
-  S.vol.setData(P.time.map((t, i) => ({ time: t, volume: P.volume[i], color: up(i) ? D.colors.up : D.colors.down })));
-  S.volAvg.setData(series(P.volAvg));
+  S.main.setData(mainBars());
   S.priceTag.setData([{ time: P.time[n0 - 1], value: P.close[n0 - 1] }]);
-  S.volTag.setData([{ time: P.time[n0 - 1], value: P.volAvg[n0 - 1] }]);
+  STUDY_OUT = {};
+  for (const s of STUDIES) {
+    const ser = STUDY_SERIES[s.id];
+    if (!ser) continue;
+    const T = STUDY_TYPES[s.type], out = T.compute(P, s.inputs);
+    STUDY_OUT[s.id] = out;
+    T.plots.forEach((p, k) => ser[k].setData(p.style === "hist"
+      ? P.time.map((t, i) => (TA.isNum(out[p.key][i]) ? { time: t, value: out[p.key][i], color: out[p.key][i] >= 0 ? s.colors[p.key] : "#ef5350" } : { time: t }))
+      : P.time.map((t, i) => (TA.isNum(out[p.key][i]) ? { time: t, value: out[p.key][i] } : { time: t }))));
+  }
+  if (S.vol) {
+    S.vol.setData(P.time.map((t, i) => ({ time: t, volume: P.volume[i], color: up(i) ? D.colors.up : D.colors.down })));
+    S.volAvg && S.volAvg.setData(series(P.volAvg));
+    S.volTag.setData([{ time: P.time[n0 - 1], value: S.volAvg ? P.volAvg[n0 - 1] : P.volume[n0 - 1] }]);
+  }
   const b = P.benchmark;
-  S.bench.setData(b ? series(b.smooth) : []);
-  S.rs.setData(b ? series(b.rs) : []);
-  const n = P.time.length;
-  chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - 520), to: n + 3 });
+  S.bench && S.bench.setData(b ? series(b.smooth) : []);
+  S.rs && S.rs.setData(b ? series(b.rs) : []);
   placeMarkers();
   updateHeader();
   placeLog();
 }
+function setData() {
+  applyData();
+  const n = P.time.length;
+  chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - 520), to: n + 3 });
+}
+// Rebuild the chart after a settings / indicator change, keeping the window.
+const applyLayout = () => document.body.classList.toggle("notrades", !SET.show.tradePanel);
+function rebuild() { applyLayout(); buildChart(); if (P && !chart.timeScale().getVisibleLogicalRange()) setData(); }
 
+// ---------- legends ----------
+const ctl = (s) => `<em class="ctl"><b data-act="eye" data-id="${s.id}" title="${s.on ? "Hide" : "Show"}">${s.on ? "◉" : "○"}</b>` +
+  (STUDY_TYPES[s.type].inputs.length || STUDY_TYPES[s.type].plots.length ? `<b data-act="gear" data-id="${s.id}" title="Settings">⚙</b>` : "") +
+  `<b data-act="del" data-id="${s.id}" title="Remove">×</b></em>`;
 function buildLegend(a, b) {
-  const items = D.movingAverages.map((m) => `<span><i style="border-color:${m.color}"></i>${m.kind} ${m.period}</span>`);
-  const bm = P.benchmark;
-  if (bm) {
-    const raw = bm.raw.slice(a, b + 1).filter((v) => v !== null);
-    if (raw.length) {
-      const b0 = raw[0], b1 = raw[raw.length - 1], pct = (b1 / b0 - 1) * 100;
-      items.push(`<span><i style="border-color:${D.colors.benchmark}"></i>${bm.name} ${priceText(b0)} → ${priceText(b1)} (${pct >= 0 ? "+" : ""}${pct.toFixed(1)}%)</span>`);
-    }
-    items.push(`<span><i style="border-color:${D.colors.rs}"></i>Relative Strength</span>`);
+  const box = $("legend");
+  box.hidden = !SET.show.legend;
+  if (!SET.show.legend) return;
+  const items = [];
+  for (const s of STUDIES) {
+    const T = STUDY_TYPES[s.type];
+    if (T.pane !== "price") continue;
+    const off = s.on ? "" : "off";
+    if (s.type === "benchmark") {
+      const bm = P.benchmark;
+      if (!bm) continue;
+      const raw = bm.raw.slice(a, b + 1).filter((v) => v !== null);
+      let txt = bm.name;
+      if (raw.length) { const b0 = raw[0], b1 = raw[raw.length - 1], pct = (b1 / b0 - 1) * 100; txt = `${bm.name} ${priceText(b0)} → ${priceText(b1)} (${pct >= 0 ? "+" : ""}${pct.toFixed(1)}%)`; }
+      items.push(`<span class="${off}"><i style="border-color:${D.colors.benchmark}"></i>${txt}${ctl(s)}</span>`);
+    } else if (s.type === "rs") {
+      if (P.benchmark) items.push(`<span class="${off}"><i style="border-color:${D.colors.rs}"></i>Relative Strength${ctl(s)}</span>`);
+    } else items.push(`<span class="${off}"><i style="border-color:${s.colors[T.plots[0].key]}"></i>${esc(studyLabel(s))}${ctl(s)}</span>`);
   }
-  $("legend").innerHTML = items.join("");
+  box.innerHTML = items.join("");
+}
+let LAST_HOVER = null;
+function renderPaneLegends(i = null) {
+  const box = $("panelegends");
+  if (!chart || !P) return;
+  const panes = chart.panes(), top0 = $("chartwrap").getBoundingClientRect().top, n = P.time.length;
+  const idx = i === null || i >= n ? n - 1 : i;
+  let html = "";
+  for (const s of STUDIES) {
+    const pi = PANE[s.id], el = pi !== undefined && panes[pi] && panes[pi].getHTMLElement();
+    if (!el) continue;
+    const out = STUDY_OUT[s.id] || {};
+    const vals = STUDY_TYPES[s.type].plots.map((p) => {
+      const v = out[p.key] ? out[p.key][idx] : null;
+      return `<span style="color:${s.colors[p.key]}">${TA.isNum(v) ? fmtStudy(v) : "–"}</span>`;
+    }).join(" ");
+    html += `<div class="plegend" style="top:${el.getBoundingClientRect().top - top0 + 3}px">${esc(studyLabel(s))} ${vals}${ctl(s)}</div>`;
+  }
+  box.innerHTML = html;
 }
 
 // ---------- header (same fields and layout as the JPG) ----------
 function updateHeader() {
   if (!P) return;
   placeLog();
-  const s = P.stats, c = D.colors, up = s.change >= 0, col = up ? c.up : c.down;
+  $("header").hidden = !SET.show.header;
+  const s = P.stats, c = D.colors, th = themeColors(), up = s.change >= 0, col = up ? c.up : c.down;
   const r = chart.timeScale().getVisibleLogicalRange();
   const n = P.time.length;
   const a = r ? Math.max(0, Math.floor(r.from)) : 0, b = r ? Math.min(n - 1, Math.ceil(r.to)) : n - 1;
@@ -260,11 +390,11 @@ function updateHeader() {
   const sign = (v) => (v >= 0 ? "+" : "") + v.toFixed(2);
   const t = (cls, style, html) => `<div class="abs" style="${style}">${html}</div>`;
   $("header").innerHTML =
-    t("", "left:0;top:4px;font-size:15px;font-weight:700", P.symbol) +
-    t("", `left:0;top:26px;font-size:10px;color:${c.mutedText}`, TF_NAME[P.tf]) +
-    [["50-Day Avg Volume", humanize(s.avgVolume, P.kind), "#000"],
-     ["Off 52-Week High", sign(s.offHigh) + " %", s.offHigh < 0 ? c.down : "#000"],
-     ["52-Week Hi-Lo", `${priceText(s.yearHigh)} - ${priceText(s.yearLow)}`, "#000"]]
+    t("", "left:0;top:4px;font-size:15px;font-weight:700", P.symbol + (REPLAY.on ? ' <span class="rpl">REPLAY</span>' : "")) +
+    t("", `left:0;top:26px;font-size:10px;color:${th.muted}`, TF_NAME[P.tf] + (REPLAY.on ? " · " + P.time[n - 1] : "")) +
+    [["50-Day Avg Volume", humanize(s.avgVolume, P.kind), th.fg],
+     ["Off 52-Week High", sign(s.offHigh) + " %", s.offHigh < 0 ? c.down : th.fg],
+     ["52-Week Hi-Lo", `${priceText(s.yearHigh)} - ${priceText(s.yearLow)}`, th.fg]]
       .map(([k, v, vc], i) => t("", `left:40%;top:${2 + i * 14}px;font-size:10px;font-weight:700;width:12em`, k) +
         t("", `left:40%;top:${2 + i * 14}px;font-size:10px;width:21%;text-align:right;color:${vc}`, v)).join("") +
     t("", `left:67%;top:2px;font-size:10px;font-weight:700;color:${c.down}`, `OH ${sign(oh)}%`) +
@@ -277,24 +407,32 @@ function updateHeader() {
 // ---------- crosshair tooltip ----------
 function onCrosshair(p) {
   const tip = $("tip");
-  if (!P || !p.time || !p.point || p.point.x < 0) { tip.hidden = true; return; }
-  const i = P.time.indexOf(p.time);
-  if (i < 0) { tip.hidden = true; return; }
+  const i = P && p.time ? P.time.indexOf(p.time) : -1;
+  if (i !== LAST_HOVER) { LAST_HOVER = i < 0 ? null : i; renderPaneLegends(LAST_HOVER); }
+  if (!P || !p.time || !p.point || p.point.x < 0 || i < 0 || !SET.show.tooltip) { tip.hidden = true; return; }
   const prev = i > 0 ? P.close[i - 1] : P.open[i], chg = P.close[i] - prev;
   const col = P.open[i] < P.close[i] ? D.colors.up : D.colors.down;
-  const f = (v) => v === null ? "–" : priceText(v);
+  const f = (v) => v === null || v === undefined ? "–" : priceText(v);
   const legs = MARKERS.filter((m) => m.idx === i).map((m) => `<div style="color:${m.side === 'buy' ? D.colors.buy : D.colors.sell}"><b>${m.side.toUpperCase()}</b> ${num(m.qty, 6)} @ ${priceText(m.price)}${m.fut ? ' (FUT)' : ''}</div>`).join("");
-  const rows = D.movingAverages.map((m) => {
-    const v = P.ma[m.kind + m.period][i];
-    return `<div style="color:${m.color}">${m.kind} ${m.period}: <b>${f(v)}</b>${v ? ` (${((P.close[i] / v - 1) * 100).toFixed(1)}%)` : ""}</div>`;
+  const rows = STUDIES.filter((s) => STUDY_OUT[s.id] && STUDY_TYPES[s.type].pane === "price").map((s) => {
+    const T = STUDY_TYPES[s.type], out = STUDY_OUT[s.id];
+    if (s.type === "ma") {
+      const v = out.ma[i];
+      return `<div style="color:${s.colors.ma}">${esc(studyLabel(s))}: <b>${f(v)}</b>${v ? ` (${((P.close[i] / v - 1) * 100).toFixed(1)}%)` : ""}</div>`;
+    }
+    return `<div>${esc(studyLabel(s))}: ${T.plots.map((pl) => `<b style="color:${s.colors[pl.key]}">${f(out[pl.key][i])}</b>`).join(" ")}</div>`;
   }).join("");
   tip.innerHTML = `<b>${p.time}</b><br>O ${f(P.open[i])} H ${f(P.high[i])} L ${f(P.low[i])} C <b style="color:${col}">${f(P.close[i])}</b>` +
     ` <span style="color:${col}">${chg >= 0 ? "+" : ""}${(chg / prev * 100).toFixed(2)}%</span><br>` +
     `Vol <b>${humanize(P.volume[i], P.kind)}</b>${P.volAvg[i] ? ` (${(P.volume[i] / P.volAvg[i] * 100).toFixed(0)}% of avg)` : ""}${rows}${legs}`;
   tip.hidden = false;
-  const w = $("chartwrap").clientWidth;
-  tip.style.left = Math.min(p.point.x + 16, w - tip.offsetWidth - 70) + "px";
-  tip.style.top = "26px";
+  const w = $("chartwrap").clientWidth, pos = SET.tipPos || "tr";
+  tip.style.right = tip.style.bottom = "auto";
+  if (pos === "follow") { tip.style.left = Math.min(p.point.x + 16, w - tip.offsetWidth - 70) + "px"; tip.style.top = "26px"; return; }
+  // docked in a corner so it never covers the bars under the cursor
+  const bottom = pos[0] === "b", right = pos[1] === "r";
+  tip.style.left = right ? Math.max(4, w - tip.offsetWidth - 70) + "px" : "10px";
+  tip.style.top = bottom ? Math.max(4, $("chartwrap").clientHeight - tip.offsetHeight - 40) + "px" : "34px";
 }
 
 // ---------- loading ----------
@@ -312,12 +450,14 @@ async function load() {
   try {
     const data = await api(`/api/bars/${state.market}/${encodeURIComponent(state.symbol)}?tf=${state.tf}`);
     if (mine !== loadSeq) return;                 // a newer click already replaced this request
-    P = data;
-    setData();
+    const sameView = PF && PF.market === data.market && PF.symbol === data.symbol && PF.tf === data.tf;
+    if (REPLAY.on && !sameView) exitReplay(false);
+    PF = data;
+    P = REPLAY.on ? sliceP(PF, REPLAY.idx) : PF;
+    if (sameView) applyData(); else setData();
+    DRAW.load(P.market, P.symbol);
     renderTrades();
-    renderChips();
-    const sr = typeof screenerRow === "function" && SCR.rows ? screenerRow(P.market, P.symbol) : null;
-    $("status").textContent = `data to ${P.lastDate} · ${P.time.length} ${TF_NAME[state.tf].toLowerCase()} bars` + (sr && sr.values.RS_Rating !== undefined ? ` · screener RS ${sr.values.RS_Rating}` : "");
+    $("status").textContent = `data to ${P.lastDate} · ${P.time.length} ${TF_NAME[state.tf].toLowerCase()} bars`;
     localStorage.setItem("chart.state", JSON.stringify(state));
   } catch (e) {
     if (mine !== loadSeq) return;
@@ -383,15 +523,11 @@ function initSearch() {
     else if (e.key === "Escape") { $("suggest").hidden = true; input.value = state.symbol; input.blur(); }
   };
   input.onblur = () => { $("suggest").hidden = true; input.value = state.symbol; };
-  addEventListener("keydown", (e) => {            // "/" focuses search, like TradingView
-    if (e.key === "/" && document.activeElement.tagName !== "INPUT" && document.activeElement.tagName !== "TEXTAREA") { e.preventDefault(); input.focus(); }
-  });
 }
 
 // ---------- watchlists ----------
-const TRADED = "Traded (auto)", SCREENER = "Screener (auto)";
-let SCR = { configured: false, rows: [] };
-const isAuto = (n) => n === TRADED || n === SCREENER;
+const TRADED = "Traded (auto)";
+const isAuto = (n) => n === TRADED;
 let WL = { lists: {} }, listName = localStorage.getItem("chart.list") || TRADED;
 
 async function loadWatchlists() {
@@ -399,32 +535,6 @@ async function loadWatchlists() {
   if (!isAuto(listName) && !WL.lists[listName]) listName = TRADED;
   renderSide();
 }
-async function loadScreener() {
-  try { SCR = await api("/api/screener"); } catch (e) { SCR = { configured: true, error: String(e.message || e), rows: [] }; }
-  SCR.rows = SCR.rows || [];
-  renderSide();
-}
-function screenerItems() {
-  return SCR.rows.filter((r) => r.ticker).map((r) => ({ market: r.market, symbol: r.ticker, values: r.values }));
-}
-const screenerRow = (market, symbol) => SCR.rows.find((r) => r.market === market && r.ticker === symbol);
-async function setScreenerFile() {
-  const path = (prompt("Path to the screener Excel/CSV file (a Finder alias is fine):", SCR.path || "") || "").trim();
-  if (!path) return;
-  const r = await fetch("/api/screener", { method: "PUT", body: JSON.stringify({ path }) });
-  const data = await r.json();
-  if (!r.ok) return toast("Screener: " + (data.detail || r.statusText), 9000);
-  SCR = data; SCR.rows = SCR.rows || []; listName = SCREENER; localStorage.setItem("chart.list", listName); renderSide();
-  toast(`Screener loaded: ${SCR.rows.length} stocks from ${SCR.file}`, 5000);
-}
-function scrBadge(v) {
-  if (!v) return "";
-  const rs = v.RS_Rating ?? v.rs_rating ?? v["RS Rating"];
-  return (v.Strong_Blue_Dot ? '<span class="bdot" title="Strong blue dot">●</span>' : "")
-    + (v.RS_At_New_High ? '<span class="rsnh" title="RS line at new high">▲</span>' : "")
-    + (rs !== undefined && rs !== null ? `<span class="rs" title="RS Rating">${esc(rs)}</span>` : "");
-}
-const scrTitle = (v) => (v ? Object.entries(v).map(([k, x]) => `${k}: ${typeof x === "number" ? +x.toFixed(2) : x}`).join("\n") : "");
 async function saveWatchlists() {
   const r = await fetch("/api/watchlists", { method: "PUT", body: JSON.stringify(WL) });
   const data = await r.json();
@@ -436,24 +546,19 @@ function tradedItems() {
   for (const t of TRADES) if (t.ticker) { const k = t.market + "|" + t.ticker; seen.set(k, { market: t.market, symbol: t.ticker, open: (seen.get(k)?.open) || t.is_open }); }
   return [...seen.values()].sort((a, b) => a.symbol.localeCompare(b.symbol));
 }
-const currentItems = () => (listName === TRADED ? tradedItems() : listName === SCREENER ? screenerItems() : WL.lists[listName] || []);
+const currentItems = () => (listName === TRADED ? tradedItems() : WL.lists[listName] || []);
 const inList = () => !isAuto(listName) && currentItems().some((i) => i.market === state.market && i.symbol === state.symbol);
 
 function renderSide() {
   const sel = $("listSel");
-  sel.innerHTML = [TRADED, SCREENER, ...Object.keys(WL.lists)].map((n) => `<option ${n === listName ? "selected" : ""}>${esc(n)}</option>`).join("");
-  const auto = isAuto(listName), scr = listName === SCREENER;
-  $("listRename").disabled = $("listDel").disabled = auto;
+  sel.innerHTML = [TRADED, ...Object.keys(WL.lists)].map((n) => `<option ${n === listName ? "selected" : ""}>${esc(n)}</option>`).join("");
+  const auto = isAuto(listName);
+  $("listRename").classList.toggle("off", auto);
   const items = currentItems();
-  const scrHead = !scr ? "" : SCR.error ? `<div class="scrinfo err">${esc(SCR.error)} <a href="#" class="scrset">change file</a></div>`
-    : SCR.configured ? `<div class="scrinfo" title="${esc(SCR.path || "")}">${esc(SCR.file || "")} · ${SCR.rows.length} stocks · ${SCR.modified ? new Date(SCR.modified * 1000).toLocaleDateString() : ""} <a href="#" class="scrset">change</a></div>`
-    : `<div class="scrinfo"><a href="#" class="scrset">Set screener file…</a></div>`;
-  const empty = scr ? (SCR.configured ? "No stocks in the screener file." : "Choose your screener output (Excel/CSV) to list its stocks here.")
-    : auto ? "Import trades to fill this list." : "Empty. Search a symbol and press ☆ to add it.";
-  $("listItems").innerHTML = scrHead + (items.length ? items.map((i, k) =>
-    `<div data-k="${k}" class="${i.market === state.market && i.symbol === state.symbol ? "cur" : ""}" title="${esc(scrTitle(i.values))}"><span class="sym">${i.open ? '<span class="dot" title="open position">●</span>' : ""}${esc(i.symbol)}${i.market === "crypto" ? " <small>crypto</small>" : ""}</span>${scrBadge(i.values)}${auto ? "" : '<span class="x" title="remove">×</span>'}</div>`).join("")
+  const empty = auto ? "Import trades to fill this list." : "Empty. Search a symbol and press ☆ to add it.";
+  $("listItems").innerHTML = (items.length ? items.map((i, k) =>
+    `<div data-k="${k}" class="${i.market === state.market && i.symbol === state.symbol ? "cur" : ""}"><span class="sym">${i.open ? '<span class="dot" title="open position">●</span>' : ""}${esc(i.symbol)}${i.market === "crypto" ? " <small>crypto</small>" : ""}</span>${auto ? "" : '<span class="x" title="remove">×</span>'}</div>`).join("")
     : `<span class="empty">${empty}</span>`);
-  $("listItems").querySelectorAll(".scrset").forEach((x) => (x.onclick = (e) => { e.preventDefault(); setScreenerFile(); }));
   $("listItems").querySelectorAll("div[data-k]").forEach((d) => {
     const it = items[+d.dataset.k];
     d.onclick = (e) => {
@@ -494,23 +599,46 @@ function initWatchlists() {
     WL.lists[name] = []; listName = name; localStorage.setItem("chart.list", name); await saveWatchlists(); renderSide();
   };
   $("listRename").onclick = async () => {
+    if (isAuto(listName)) return toast(`“${listName}” is built automatically and can't be renamed.`);
     const name = (prompt("Rename watchlist:", listName) || "").trim().slice(0, 40);
     if (!name || name === listName || isAuto(name) || WL.lists[name]) return;
     WL.lists = Object.fromEntries(Object.entries(WL.lists).map(([k, v]) => [k === listName ? name : k, v]));
     listName = name; localStorage.setItem("chart.list", name); await saveWatchlists(); renderSide();
   };
-  $("listDel").onclick = async () => {
-    if (!confirm(`Delete the watchlist “${listName}”?`)) return;
-    delete WL.lists[listName];
-    if (!Object.keys(WL.lists).length) WL.lists["My list"] = [];
-    listName = TRADED; await saveWatchlists(); renderSide();
+  $("listDel").onclick = (e) => {
+    e.stopPropagation();
+    if (listName === TRADED) {
+      if (!TRADES.length) return toast("The Traded list is already empty.");
+      if (!confirm(`Clear the Traded list?\n\nThis deletes all ${TRADES.length} imported trades from TradeLens (your journal files are not touched). Re-import to bring them back.`)) return;
+      Promise.all(TRADES.map((t) => fetch("/api/trades/" + encodeURIComponent(t.id), { method: "DELETE" })))
+        .then(() => loadTrades()).then(() => toast("Traded list cleared.")).catch((err) => toast("Could not clear: " + (err.message || err), 9000));
+      return;
+    }
+    document.getElementById("listMenu")?.remove();
+    const m = document.createElement("div"); m.id = "listMenu";
+    const r = $("listDel").getBoundingClientRect();
+    m.style.cssText = `position:fixed;left:${Math.max(4, r.right - 190)}px;top:${r.bottom + 4}px;z-index:50;background:#fff;color:#222;border:1px solid #ccc;border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.18);padding:4px;display:flex;flex-direction:column;min-width:190px`;
+    m.innerHTML = `<button data-a="clear">Clear all symbols</button><button data-a="del">Delete the list</button>`;
+    m.querySelectorAll("button").forEach((b) => (b.style.cssText = "text-align:left;padding:7px 10px;border:0;background:none;cursor:pointer;font:inherit;border-radius:6px"));
+    document.body.appendChild(m);
+    const close = () => { m.remove(); document.removeEventListener("click", close); };
+    setTimeout(() => document.addEventListener("click", close), 0);
+    m.onclick = async (ev) => {
+      const a = ev.target.dataset?.a; if (!a) return;
+      if (a === "clear") {
+        const n = (WL.lists[listName] || []).length;
+        if (!n || !confirm(`Remove all ${n} symbols from “${listName}”? The list itself stays.`)) return;
+        WL.lists[listName] = [];
+      } else {
+        if (!confirm(`Delete the watchlist “${listName}” and its symbols?`)) return;
+        delete WL.lists[listName];
+        if (!Object.keys(WL.lists).length) WL.lists["My list"] = [];
+        listName = TRADED;
+      }
+      await saveWatchlists(); renderSide();
+    };
   };
-  addEventListener("keydown", (e) => {            // ↑ / ↓ step through the list when not typing
-    if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) return;
-    if (e.key === "ArrowDown") { e.preventDefault(); stepSymbol(1); } else if (e.key === "ArrowUp") { e.preventDefault(); stepSymbol(-1); }
-  });
   loadWatchlists();
-  loadScreener();
 }
 
 // ---------- refresh data ----------
@@ -533,6 +661,42 @@ function initRefresh() {
   };
 }
 
+// The watchlist folds away (the toolbar's first button) and its right edge drags to resize; both are remembered.
+function initSide() {
+  const showSide = (on) => {
+    document.body.classList.toggle("noside", !on);
+    $("sideToggle").setAttribute("aria-expanded", String(on));
+    $("sideToggle").classList.toggle("on", on);
+    localStorage.setItem("chart.side", on ? "1" : "0");
+  };
+  showSide(localStorage.getItem("chart.side") !== "0");
+  $("sideToggle").onclick = () => showSide(document.body.classList.contains("noside"));
+  const side = $("side"), grip = $("sideGrip");
+  const setWidth = (w) => {
+    const px = Math.round(Math.max(150, Math.min(w, 440, window.innerWidth * 0.5)));
+    side.style.width = px + "px";
+    grip.setAttribute("aria-valuenow", String(px));
+    localStorage.setItem("chart.sideWidth", String(px));
+  };
+  const saved = Number(localStorage.getItem("chart.sideWidth"));
+  if (saved) setWidth(saved);
+  grip.onpointerdown = (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    grip.setPointerCapture(e.pointerId);
+    const start = e.clientX, from = side.offsetWidth;
+    document.body.classList.add("resizing");
+    grip.onpointermove = (m) => setWidth(from + m.clientX - start);
+    grip.onlostpointercapture = () => { grip.onpointermove = null; document.body.classList.remove("resizing"); };
+  };
+  grip.ondblclick = () => { side.style.width = ""; grip.removeAttribute("aria-valuenow"); localStorage.removeItem("chart.sideWidth"); };
+  grip.onkeydown = (e) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    e.preventDefault(); e.stopPropagation();
+    setWidth(side.offsetWidth + (e.key === "ArrowRight" ? 16 : -16));
+  };
+}
+
 async function init() {
   Object.assign(state, JSON.parse(localStorage.getItem("chart.state") || "{}"));
   const q = new URLSearchParams(location.search);
@@ -540,6 +704,9 @@ async function init() {
   if (q.get("symbol")) state.symbol = q.get("symbol").toUpperCase();
   if (q.get("tf")) state.tf = q.get("tf").toUpperCase();
   D = await api("/api/design");
+  loadSettings(); loadStudies(); applyLayout();
+  initSide();
+  DRAW.initToolbar(); initUI();
   buildChart();
   if (!state.symbol) state.symbol = KNOWN_FALLBACK[state.market] || "ETERNAL";
   $("symbol").value = state.symbol;
@@ -570,7 +737,6 @@ async function loadTrades() {
   const cur = $("fMonth").value;
   $("fMonth").innerHTML = '<option value="">All months</option>' + months.map((m) => `<option>${m}</option>`).join("");
   $("fMonth").value = months.includes(cur) ? cur : "";
-  renderChips();
   renderSide();
   $("tradeCount").textContent = TRADES.length ? `${TRADES.length} trades loaded` : "no trades loaded";
   renderTrades();
@@ -580,25 +746,6 @@ async function loadTrades() {
 function toast(msg, ms = 6000) {
   const t = $("toast"); t.textContent = msg; t.hidden = false;
   clearTimeout(toast.h); toast.h = setTimeout(() => (t.hidden = true), ms);
-}
-
-function renderChips() {
-  const by = new Map();
-  for (const t of TRADES) {
-    const key = t.ticker || t.symbol, e = by.get(key) || { n: 0, open: false, ok: !!t.ticker, market: t.market, ticker: t.ticker };
-    e.n++; e.open = e.open || t.is_open; by.set(key, e);
-  }
-  const box = $("chips");
-  box.hidden = by.size === 0;
-  box.innerHTML = '<span class="lbl">Traded:</span>' + [...by].sort((a, b) => a[0].localeCompare(b[0])).map(([k, e]) =>
-    `<button data-k="${esc(k)}" class="${e.ok ? (e.open ? "open" : "") : "nodata"} ${P && P.symbol === k ? "on" : ""}" title="${e.ok ? "" : "no price data for this symbol"}${e.open ? " · open position" : ""}">${esc(k)}<small>${e.n}</small></button>`).join("");
-  box.querySelectorAll("button").forEach((b) => (b.onclick = async () => {
-    const e = by.get(b.dataset.k);
-    if (!e.ok) return toast(`No price data for ${b.dataset.k}: add it to data/app/aliases.json`);
-    await openSymbol(e.market, e.ticker);
-    const last = TRADES.find((t) => t.ticker === e.ticker);
-    if (last && P) zoomToTrade(last);
-  }));
 }
 
 function visibleTrades() {
@@ -711,7 +858,6 @@ function xBuildCandidates() {
   const add = (market, symbol, extra = {}) => { const k = market + "|" + symbol; seen.set(k, { ...(seen.get(k) || {}), market, symbol, ...extra }); };
   for (const t of TRADES) if (t.ticker) add(t.market, t.ticker, { traded: true, open: (seen.get(t.market + "|" + t.ticker)?.open) || t.is_open });
   for (const items of Object.values(WL.lists)) for (const it of items) add(it.market, it.symbol, { watch: true });
-  for (const it of screenerItems()) add(it.market, it.symbol, { screener: true });
   if (P) add(P.market, P.symbol);
   xCandidates = [...seen.values()].sort((a, b) => a.symbol.localeCompare(b.symbol));
 }
@@ -732,7 +878,7 @@ function xPreset(p) {
     const shown = !f || c.symbol.includes(f);
     if (p === "none") c.checked = false;
     else if (p === "all") c.checked = shown;
-    else c.checked = p === "traded" ? !!c.traded : p === "open" ? !!c.open : p === "screener" ? !!c.screener : listKeys.has(c.market + "|" + c.symbol);
+    else c.checked = p === "traded" ? !!c.traded : p === "open" ? !!c.open : listKeys.has(c.market + "|" + c.symbol);
   }
   xRenderList();
 }
