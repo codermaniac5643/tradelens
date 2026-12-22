@@ -89,7 +89,21 @@ const DRAW = (() => {
   const lineExt = (d) => ({ left: d.type === "extended" || !!st(d).extendLeft, right: d.type === "ray" || d.type === "extended" || !!st(d).extendRight });
   function fibLevels(d, pts) {
     const [A, B] = d.points;
-    return FIB.map((lv, k) => ({ lv, k, price: B.p + (A.p - B.p) * lv, y: S.main.priceToCoordinate(B.p + (A.p - B.p) * lv) })).filter((x) => x.y !== null);
+    return (st(d).levels || FIB).map((lv, i) => ({ lv, k: FIB.includes(lv) ? FIB.indexOf(lv) : i % FIB_COLORS.length, price: B.p + (A.p - B.p) * lv, y: S.main.priceToCoordinate(B.p + (A.p - B.p) * lv) })).filter((x) => x.y !== null);
+  }
+  function savedFibLevels() {
+    try { const v = JSON.parse(localStorage.getItem("chart.fibLevels")); return Array.isArray(v) && v.length ? v : null; }
+    catch (e) { return null; }
+  }
+  function editLevels() {
+    const d = sel(); if (!d) return;
+    const text = prompt("Fibonacci levels, separated by commas (e.g. 0, 0.382, 0.618, 1):", (st(d).levels || FIB).join(", "));
+    if (text === null) return;
+    const levels = [...new Set(text.split(/[,\s]+/).filter(Boolean).map(Number))].sort((a, b) => a - b);
+    if (levels.length < 2 || levels.length > 20 || !levels.every((v) => Number.isFinite(v) && v >= -10 && v <= 10))
+      return toast("Enter 2 to 20 ratios between -10 and 10, such as 0.618 (not 61.8).", 6000);
+    localStorage.setItem("chart.fibLevels", JSON.stringify(levels));
+    update((x) => { x.style.levels = levels; });
   }
   function channelGeom(pts) {
     const [a, b, c] = pts;
@@ -378,6 +392,7 @@ const DRAW = (() => {
         const n = NPTS[tool];
         draft = { id: newId(), type: tool, points: Array(n === 3 ? 2 : n).fill(0).map(() => ({ ...p })), style: { ...(tool === "text" ? {} : { color: DEFAULT_COLOR[tool] || D.colors.up }), width: 1, dash: 0 }, locked: false, hidden: false };
         if (tool === "text") draft.style.fontSize = 13;
+        if (tool === "fib" && savedFibLevels()) draft.style.levels = savedFibLevels();
         if (n === 1) return finishDraft();
         draft._stage = 1; draft._down = m;
         repaint();
@@ -463,7 +478,7 @@ const DRAW = (() => {
         : `<select data-a="width" title="Line width">${[1, 2, 3, 4].map((v) => `<option value="${v}" ${v === (st(d).width || 1) ? "selected" : ""}>${v}px</option>`).join("")}</select>` +
           `<select data-a="dash" title="Line style"><option value="0">──</option><option value="1" ${st(d).dash === 1 ? "selected" : ""}>- - -</option><option value="2" ${st(d).dash === 2 ? "selected" : ""}>·····</option></select>`) +
       (isLine ? `<button data-a="extendLeft" class="${st(d).extendLeft ? "on" : ""}" title="Extend left">⟵</button><button data-a="extendRight" class="${st(d).extendRight ? "on" : ""}" title="Extend right">⟶</button><button data-a="showLabels" class="${st(d).showLabels ? "on" : ""}" title="Show % change">%</button>` : "") +
-      (d.type === "fib" ? `<button data-a="extendRight" class="${st(d).extendRight ? "on" : ""}" title="Extend levels right">⟶</button>` : "") +
+      (d.type === "fib" ? `<button data-a="extendRight" class="${st(d).extendRight ? "on" : ""}" title="Extend levels right">⟶</button><button data-a="levels" title="Change the Fibonacci levels">Levels</button>` : "") +
       (d.type === "text" || d.type === "rect" ? `<button data-a="text" title="Edit text">✎ text</button>` : "") +
       `<button data-a="lock" class="${d.locked ? "on" : ""}" title="Lock (can't be moved)">${d.locked ? "🔒" : "🔓"}</button>` +
       `<button data-a="clone" title="Clone">⧉</button><button data-a="delete" title="Delete (Del)">🗑</button>`;
@@ -474,6 +489,7 @@ const DRAW = (() => {
       const a = b.dataset.a;
       if (a === "delete") return remove();
       if (a === "text") return editText();
+      if (a === "levels") return editLevels();
       if (a === "lock") return update((x) => { x.locked = !x.locked; });
       if (a === "clone") {
         const x = sel(); pushUndo();
@@ -487,22 +503,62 @@ const DRAW = (() => {
   }
 
   // ---------- toolbar + keyboard ----------
+  // hide and trash act on drawings or on indicators; window.INDICATOR_CTL comes from the app (volume and its average stay)
+  let menu = null, menuListeners = null;
+  function closeMenu() { menuListeners?.abort(); menu?.remove(); menu = null; }
+  function openMenu(btn, items) {
+    const again = menu?.dataset.for === btn.id;
+    closeMenu();
+    if (again) return;
+    menu = document.createElement("div"); menu.id = "toolMenu"; menu.dataset.for = btn.id;
+    for (const [name, run] of items) {
+      const b = document.createElement("button");
+      b.textContent = name; b.onclick = () => { closeMenu(); run(); };
+      menu.appendChild(b);
+    }
+    const r = btn.getBoundingClientRect();
+    menu.style.left = `${r.right + 6}px`; menu.style.top = `${r.top}px`;
+    document.body.appendChild(menu);
+    const tip = document.getElementById("toolTip"); if (tip) tip.hidden = true;
+    menuListeners = new AbortController();
+    const opts = { capture: true, signal: menuListeners.signal };
+    addEventListener("mousedown", (e) => { if (!menu.contains(e.target) && !btn.contains(e.target)) closeMenu(); }, opts);
+    addEventListener("keydown", (e) => { if (e.key === "Escape") closeMenu(); }, opts);
+  }
   function initToolbar() {
     const box = $("tools");
     box.innerHTML = TOOLS.map((t) => `<button data-tool="${t.id}" title="${t.label}" class="${t.id === tool ? "on" : ""}">${t.icon}</button>`).join("") +
       '<div class="sep"></div>' +
       `<button id="dMagnet" title="Magnet: snap points to open/high/low/close">${I('<path d="M5 3v7a5 5 0 0010 0V3h-3v7a2 2 0 01-4 0V3z"/>')}</button>` +
-      `<button id="dHide" title="Hide / show all drawings">${I('<path d="M2 10s3-5 8-5 8 5 8 5-3 5-8 5-8-5-8-5z"/><circle cx="10" cy="10" r="2"/>')}</button>` +
-      `<button id="dClear" title="Remove all drawings on this symbol">${I('<path d="M4 6h12M8 6V4h4v2M6 6l1 11h6l1-11"/>')}</button>` +
+      `<button id="dHide" title="Hide / show drawings or indicators">${I('<path d="M2 10s3-5 8-5 8 5 8 5-3 5-8 5-8-5-8-5z"/><circle cx="10" cy="10" r="2"/>')}</button>` +
+      `<button id="dClear" title="Remove drawings or indicators">${I('<path d="M4 6h12M8 6V4h4v2M6 6l1 11h6l1-11"/>')}</button>` +
       '<div class="sep"></div>' +
       `<button id="dUndo" title="Undo (⌘/Ctrl+Z)">${I('<path d="M7 5L3 9l4 4M3 9h9a5 5 0 010 10H9"/>')}</button>` +
       `<button id="dRedo" title="Redo (⌘/Ctrl+Shift+Z)">${I('<path d="M13 5l4 4-4 4M17 9H8a5 5 0 000 10h3"/>')}</button>`;
     box.querySelectorAll("[data-tool]").forEach((b) => (b.onclick = () => setTool(b.dataset.tool === tool ? "cursor" : b.dataset.tool)));
     $("dMagnet").onclick = () => { magnet = !magnet; $("dMagnet").classList.toggle("on", magnet); localStorage.setItem("chart.magnet", magnet ? "1" : ""); };
     magnet = !!localStorage.getItem("chart.magnet"); $("dMagnet").classList.toggle("on", magnet);
-    $("dHide").onclick = () => { hideAll = !hideAll; $("dHide").classList.toggle("on", hideAll); selected = null; renderBar(); repaint(); };
-    $("dClear").onclick = () => { if (list.length && confirm(`Remove all ${list.length} drawing(s) on ${state.symbol}?`)) { pushUndo(); list = []; selected = null; changed(); } };
+    const toggleDrawings = () => { hideAll = !hideAll; $("dHide").classList.toggle("on", hideAll); selected = null; renderBar(); repaint(); };
+    const clearDrawings = () => { if (list.length && confirm(`Remove all ${list.length} drawing(s) on ${state.symbol}?`)) { pushUndo(); list = []; selected = null; changed(); } };
+    $("dHide").onclick = () => openMenu($("dHide"), [
+      [hideAll ? "Show drawings" : "Hide drawings", toggleDrawings],
+      [window.INDICATOR_CTL.hidden() ? "Show indicators" : "Hide indicators", () => window.INDICATOR_CTL.toggle()],
+    ]);
+    $("dClear").onclick = () => openMenu($("dClear"), [["Remove drawings", clearDrawings], ["Remove indicators", () => window.INDICATOR_CTL.removeAll()]]);
     $("dUndo").onclick = undo; $("dRedo").onclick = redo;
+
+    // show a tool's name as soon as it is pointed at (the browser's own title tooltip is slow)
+    const tip = document.createElement("div");
+    tip.id = "toolTip"; tip.hidden = true; document.body.appendChild(tip);
+    box.querySelectorAll("button").forEach((b) => {
+      const name = b.title;
+      b.setAttribute("aria-label", name); b.removeAttribute("title");
+      b.onmouseenter = b.onfocus = () => {
+        const r = b.getBoundingClientRect();
+        tip.textContent = name; tip.style.left = `${r.right + 6}px`; tip.style.top = `${r.top + r.height / 2}px`; tip.hidden = false;
+      };
+      b.onmouseleave = b.onblur = () => { tip.hidden = true; };
+    });
 
     const el = $("chart");
     el.addEventListener("mousedown", onDown, true);

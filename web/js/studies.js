@@ -86,7 +86,7 @@ const STUDY_TYPES = {
   benchmark: { name: "Benchmark line (Nifty 50 / BTC)", pane: "price", builtin: true, inputs: [], defaults: {}, plots: [], label: () => "Benchmark" },
   rs: { name: "Relative Strength line", pane: "price", builtin: true, inputs: [], defaults: {}, plots: [], label: () => "Relative Strength" },
   volume: {
-    name: "Volume", pane: "volume", builtin: true, inputs: [{ key: "avg", label: "Show average", bool: true }], defaults: { avg: true },
+    name: "Volume", pane: "volume", builtin: true, inputs: [{ key: "avg55", label: "Show 55-bar average", bool: true }], defaults: { avg55: true },
     plots: [], label: () => "Volume",
   },
 };

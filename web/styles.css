@@ -195,3 +195,8 @@ body.noside #sideGrip, body.focus #sideGrip { display:none; }
 @media print { #sideGrip { display:none; } }
 
 body.notrades #panel { display:none !important; }
+#toolTip { position:fixed; z-index:40; transform:translateY(-50%); white-space:nowrap; pointer-events:none; background:#1b2030; color:#fff; font-size:12px; padding:4px 8px; border-radius:4px; }
+#toolTip[hidden] { display:none; }
+#toolMenu { position:fixed; z-index:41; display:flex; flex-direction:column; min-width:170px; padding:4px; background:#fff; border:1px solid #bbb; border-radius:8px; box-shadow:0 6px 20px rgba(0,0,0,.18); }
+#toolMenu button { font:inherit; font-size:13px; text-align:left; padding:6px 10px; border:0; border-radius:5px; background:none; color:#222; cursor:pointer; }
+#toolMenu button:hover { background:#eef1ff; }

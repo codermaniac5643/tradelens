@@ -48,3 +48,10 @@ def test_save_and_load_roundtrip(tmp_path, monkeypatch):
     assert json.loads((tmp_path / "drawings.json").read_text()) == {}
     with pytest.raises(LookupError):
         drawings.save("stocks", "NOPE", [_d()])
+
+
+def test_validate_keeps_custom_fib_levels():
+    keep = drawings.validate([_d(type="fib", style={"levels": [0, 0.5, 1.272]})])[0]["style"]
+    assert keep["levels"] == [0, 0.5, 1.272]
+    for bad in ([1], [0, "a"], [0, 99], [0] * 30, "0,1"):
+        assert "levels" not in drawings.validate([_d(type="fib", style={"levels": bad})])[0]["style"]

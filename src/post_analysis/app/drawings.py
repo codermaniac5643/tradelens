@@ -58,6 +58,10 @@ def _style(raw) -> dict:
     out["dash"] = int(d) if d in (0, 1, 2) else 0
     if isinstance(raw.get("text"), str):
         out["text"] = raw["text"][:MAX_TEXT]
+    lv = raw.get("levels")                           # custom Fibonacci ratios
+    if isinstance(lv, list) and 2 <= len(lv) <= 20 and all(
+            isinstance(v, (int, float)) and not isinstance(v, bool) and -10 <= v <= 10 for v in lv):
+        out["levels"] = lv
     fs = raw.get("fontSize")
     if isinstance(fs, (int, float)) and 8 <= fs <= 40:
         out["fontSize"] = int(fs)

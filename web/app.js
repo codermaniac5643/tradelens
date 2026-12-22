@@ -128,6 +128,7 @@ class TradeArrows {
 
 // ---------- chart construction (driven by SET + STUDIES; defaults = the frozen design) ----------
 let TRADE_PRIM = null, PANE = {}, STUDY_SERIES = {}, STUDY_OUT = {};
+const VOL_AVG55_COLOR = "#f08a00"; // the colour of the 55 price average
 const fmtStudy = (v) => (Math.abs(v) >= 1e5 ? humanize(Math.abs(v), P ? P.kind : "stock").replace(/^/, v < 0 ? "-" : "") : Math.abs(v) >= 100 ? v.toFixed(1) : v.toFixed(2));
 
 function buildChart() {
@@ -210,7 +211,7 @@ function buildChart() {
         return isFinite(lo) ? { priceRange: { minValue: Math.max(lo * 0.6, 1), maxValue: hi * 1.3 } } : null;
       },
     }, pane);
-    if (vol.inputs.avg) S.volAvg = chart.addSeries(LW.LineSeries, lineOpts(c.volumeAvg, 1, { autoscaleInfoProvider: () => null, priceFormat: volFmt }), pane);
+    if (vol.inputs.avg55) S.volAvg55 = chart.addSeries(LW.LineSeries, lineOpts(VOL_AVG55_COLOR, 1, { autoscaleInfoProvider: () => null, priceFormat: volFmt }), pane);
     S.volTag = tag(pane, volFmt);
     chart.priceScale("right", pane).applyOptions({ mode: LW.PriceScaleMode.Logarithmic, borderColor: th.axis });
     pane++;
@@ -309,8 +310,9 @@ function applyData() {
   }
   if (S.vol) {
     S.vol.setData(P.time.map((t, i) => ({ time: t, volume: P.volume[i], color: up(i) ? D.colors.up : D.colors.down })));
-    S.volAvg && S.volAvg.setData(series(P.volAvg));
-    S.volTag.setData([{ time: P.time[n0 - 1], value: S.volAvg ? P.volAvg[n0 - 1] : P.volume[n0 - 1] }]);
+    P.volAvg55 = TA.sma(P.volume, 55);
+    S.volAvg55 && S.volAvg55.setData(series(P.volAvg55));
+    S.volTag.setData([{ time: P.time[n0 - 1], value: S.volAvg55 && P.volAvg55[n0 - 1] != null ? P.volAvg55[n0 - 1] : P.volume[n0 - 1] }]);
   }
   const b = P.benchmark;
   S.bench && S.bench.setData(b ? series(b.smooth) : []);
@@ -380,6 +382,14 @@ function renderPaneLegends(i = null) {
       return `<span style="color:${s.colors[p.key]}">${TA.isNum(v) ? fmtStudy(v) : "–"}</span>`;
     }).join(" ");
     html += `<div class="plegend" style="top:${el.getBoundingClientRect().top - top0 + 3}px">${esc(studyLabel(s))} ${vals}${ctl(s)}</div>`;
+  }
+  // the volume pane gets the same hover controls (hide / settings / remove) as the other panes
+  const vol = STUDIES.find((s) => s.type === "volume" && s.on);
+  const volEl = vol && panes[PANE.volume] && panes[PANE.volume].getHTMLElement();
+  if (volEl) {
+    const avg = (on, arr, color) => (on && arr && TA.isNum(arr[idx]) ? ` <span style="color:${color}">${humanize(arr[idx], P.kind)}</span>` : "");
+    html += `<div class="plegend" style="top:${volEl.getBoundingClientRect().top - top0 + 3}px">Volume ${humanize(P.volume[idx], P.kind)}` +
+      `${avg(vol.inputs.avg55, P.volAvg55, VOL_AVG55_COLOR)}${ctl(vol)}</div>`;
   }
   box.innerHTML = html;
 }

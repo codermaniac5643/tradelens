@@ -14,6 +14,24 @@ function openDialog(title, html, { wide = false, onClose = null } = {}) {
 }
 
 // ---------- indicators ----------
+// the drawing toolbar's "hide / remove indicators": everything except volume and its average
+window.INDICATOR_CTL = {
+  others: () => STUDIES.filter((s) => s.type !== "volume"),
+  hidden() { const o = this.others(); return o.length > 0 && o.every((s) => !s.on); },
+  toggle() {
+    const o = this.others();
+    if (this.hidden()) {
+      const back = o.some((s) => s.bulkHidden) ? o.filter((s) => s.bulkHidden) : o;   // only what this button hid
+      back.forEach((s) => { s.on = true; delete s.bulkHidden; });
+    } else o.filter((s) => s.on).forEach((s) => { s.on = false; s.bulkHidden = true; });
+    saveStudies(); rebuild();
+  },
+  removeAll() {
+    if (!this.others().length || !confirm("Remove every indicator except volume? Their settings are lost. “Reset to the default” in ƒx Indicators brings back the standard set.")) return;
+    STUDIES = STUDIES.filter((s) => s.type === "volume");
+    saveStudies(); rebuild();
+  },
+};
 const MA_COLORS = ["#2962ff", "#ff6d00", "#9c27b0", "#00897b", "#f23645", "#795548", "#607d8b"];
 function addStudy(type) {
   const s = makeStudy(type);
