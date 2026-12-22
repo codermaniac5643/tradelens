@@ -8,7 +8,7 @@ const KEYS = (() => {
     { id: "next",     label: "Next symbol in the list",     keys: ["ArrowDown", "Space"],   tip: "Next symbol in the list",     el: "#nextBtn",   run: click("#nextBtn") },
     { id: "search",   label: "Search a symbol",             keys: ["/"],                    tip: "Search stock or crypto",      el: "#symbol",    run: () => $("symbol").focus() },
     { id: "side",     label: "Show / hide the watchlist",   keys: ["L"],                    tip: "Hide or show the watchlist",  el: "#sideToggle", run: click("#sideToggle") },
-    { id: "star",     label: "Add / remove symbol in list", keys: ["A"],                    tip: "Add / remove this symbol in the selected watchlist", el: "#starBtn", run: click("#starBtn") },
+    { id: "star",     label: "Choose watchlists for symbol", keys: ["A"],                    tip: "Choose which watchlists hold this symbol", el: "#starBtn", run: click("#starBtn") },
     { id: "tfD",      label: "Daily chart",                 keys: ["D"],                    tip: "Daily",   el: '#tfs [data-tf="D"]', run: click('#tfs [data-tf="D"]') },
     { id: "tfW",      label: "Weekly chart",                keys: ["W"],                    tip: "Weekly",  el: '#tfs [data-tf="W"]', run: click('#tfs [data-tf="W"]') },
     { id: "tfM",      label: "Monthly chart",               keys: ["M"],                    tip: "Monthly", el: '#tfs [data-tf="M"]', run: click('#tfs [data-tf="M"]') },

@@ -52,7 +52,7 @@ and indicator dialogs brings the design back.
 - **Keyboard shortcuts:** every button shows its key when you hover it (for example *Next symbol (↓ / Space)*).
   Press `?`, or use *Chart settings → Customize keyboard shortcuts…*, to add, remove or reassign keys. Your choices are saved.
   Defaults: `↑` `↓`/`Space` previous/next symbol, `D` `W` `M` timeframe, `I` indicators, `,` settings, `R` replay, `S` snapshot,
-  `F` focus, `G` go to date, `L` watchlist, `T` trades table, `A` add to list, `/` search.
+  `F` focus, `G` go to date, `L` watchlist, `T` trades table, `A` choose watchlists, `/` search.
 - **Focus mode** (`F`) hides the sidebar and trade panel. The trades table can also be hidden on its own (`T`).
 
 ### Trade review and workflow
@@ -69,7 +69,8 @@ Load a trade journal and the same chart becomes a review tool. Skip the journal 
 - **Import:** load your journal JSON with the *Import trades…* button. Journal files named `trades*.json` in the project folder load automatically when the app starts.
 - **Search and watchlists:**
   - One search box covers every NSE stock and crypto pair; press `/` to focus it.
-  - An automatic *Traded* list, plus your own lists. The 🗑 button clears a list's symbols or deletes the list (on *Traded* it clears the imported trades).
+  - An automatic *Traded* list, plus your own lists. ☆ beside the search box shows every list; tick the ones the symbol belongs in.
+  - The 🗑 button clears a list's symbols or deletes the list (on *Traded* it clears the imported trades).
   - ◀ ▶, ↑ ↓ or Space step through the selected list.
 - **Daily, weekly and monthly views:** arrows land on the bar that contains the trade date.
 - **Print and export:**

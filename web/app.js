@@ -530,6 +530,7 @@ const KNOWN_FALLBACK = { stocks: "ETERNAL", crypto: "BTCUSDT" };
 
 // Central way to show a symbol (search, watchlist, chips, trade rows all use it)
 async function openSymbol(market, symbol, { remember = true } = {}) {
+  closeStarMenu();
   state.market = market; state.symbol = symbol; SELECTED = null;
   $("symbol").value = symbol;
   $("mkt").textContent = market === "crypto" ? "crypto" : "NSE";
@@ -605,7 +606,8 @@ function tradedItems() {
   return [...seen.values()].sort((a, b) => a.symbol.localeCompare(b.symbol));
 }
 const currentItems = () => (listName === TRADED ? tradedItems() : WL.lists[listName] || []);
-const inList = () => !isAuto(listName) && currentItems().some((i) => i.market === state.market && i.symbol === state.symbol);
+const hasSymbol = (name) => (WL.lists[name] || []).some((i) => i.market === state.market && i.symbol === state.symbol);
+const inList = () => Object.keys(WL.lists).some(hasSymbol);
 
 function renderSide() {
   const sel = $("listSel");
@@ -631,13 +633,42 @@ async function removeFromList(it) {
   WL.lists[listName] = WL.lists[listName].filter((x) => !(x.market === it.market && x.symbol === it.symbol));
   await saveWatchlists(); renderSide();
 }
-async function toggleStar() {
-  if (isAuto(listName)) { listName = Object.keys(WL.lists)[0] || "My list"; if (!WL.lists[listName]) WL.lists[listName] = []; }
-  const here = { market: state.market, symbol: state.symbol };
-  if (inList()) return removeFromList(here);
-  WL.lists[listName].push(here);
-  await saveWatchlists(); localStorage.setItem("chart.list", listName); renderSide();
-  toast(`${state.symbol} added to “${listName}”`, 2500);
+// ☆ lists every watchlist: tick the ones this symbol belongs in
+function toggleStar(e) {
+  e?.stopPropagation();
+  if ($("starMenu")) return closeStarMenu();
+  const m = document.createElement("div"); m.id = "starMenu";
+  const r = $("starBtn").getBoundingClientRect();
+  m.style.cssText = `left:${Math.max(4, Math.min(r.left, innerWidth - 230))}px;top:${r.bottom + 4}px`;
+  document.body.appendChild(m);
+  fillStarMenu(m);
+  m.onclick = async (ev) => {
+    ev.stopPropagation();
+    const b = ev.target.closest("button"); if (!b) return;
+    let name = b.dataset.list;
+    if (b.dataset.new) {
+      name = (prompt("Name of the new watchlist:") || "").trim().slice(0, 40);
+      if (!name || isAuto(name) || WL.lists[name]) return name && toast("That name is taken");
+      WL.lists[name] = [];
+    }
+    const symbol = state.symbol, market = state.market, had = hasSymbol(name);
+    WL.lists[name] = had ? WL.lists[name].filter((x) => !(x.market === market && x.symbol === symbol)) : [...WL.lists[name], { market, symbol }];
+    await saveWatchlists(); renderSide(); fillStarMenu(m);
+    toast(`${symbol} ${had ? "removed from" : "added to"} “${name}”`, 2500);
+  };
+  document.addEventListener("click", closeStarMenu);
+  document.addEventListener("keydown", starMenuKey, true);
+}
+function fillStarMenu(m) {
+  m.innerHTML = `<div class="head">Add ${esc(state.symbol)} to</div>`
+    + Object.keys(WL.lists).map((n) => `<button data-list="${esc(n)}" aria-pressed="${hasSymbol(n)}"><span>${hasSymbol(n) ? "✓" : ""}</span>${esc(n)}</button>`).join("")
+    + `<button data-new="1"><span>+</span>New watchlist…</button>`;
+}
+function starMenuKey(e) { if (e.key === "Escape") { e.stopPropagation(); closeStarMenu(); } }
+function closeStarMenu() {
+  $("starMenu")?.remove();
+  document.removeEventListener("click", closeStarMenu);
+  document.removeEventListener("keydown", starMenuKey, true);
 }
 function stepSymbol(d) {
   const items = currentItems();
