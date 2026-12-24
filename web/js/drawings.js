@@ -28,6 +28,7 @@ const DRAW = (() => {
 
   let list = [], key = null, tool = "cursor", magnet = false, hideAll = false, onChange = null;
   let selected = null, draft = null, drag = null, hoverId = null;
+  let measured = null;   // a finished Shift+click measurement: on screen until the next click, never saved
   let undoStack = [], redoStack = [];
   let prim = null, saveTimer = null, loadSeq = 0;
 
@@ -226,6 +227,7 @@ const DRAW = (() => {
     ctx.save();
     const end = REPLAY.on ? P.time[P.time.length - 1] : null;      // replay: no drawings from the future
     if (!hideAll) for (const d of list) if (!d.hidden && !(end && d.points.some((p) => p.t > end))) { render(ctx, W, H, d, d.id === selected); ctx.setLineDash([]); }
+    if (measured) render(ctx, W, H, measured, false);
     if (draft) render(ctx, W, H, draft, true);
     ctx.restore();
   }
@@ -321,7 +323,7 @@ const DRAW = (() => {
     const k = market + "|" + symbol;
     if (k === key) return;
     flush();
-    key = k; loadedKey = null; list = []; selected = null; draft = null; undoStack = []; redoStack = [];
+    key = k; loadedKey = null; list = []; selected = null; draft = null; measured = null; undoStack = []; redoStack = [];
     const mine = ++loadSeq;
     repaint(); renderBar();
     for (let attempt = 0; attempt < 3 && mine === loadSeq; attempt++) {
@@ -364,13 +366,14 @@ const DRAW = (() => {
     return m;
   }
   function setTool(t) {
-    tool = t; draft = null;
+    tool = t; draft = null; measured = null;
     document.querySelectorAll("#tools [data-tool]").forEach((b) => b.classList.toggle("on", b.dataset.tool === t));
     $("chart").style.cursor = t === "cursor" ? "" : "crosshair";
     repaint();
   }
   function finishDraft() {
     const d = draft; draft = null;
+    if (d.temp) { measured = d; repaint(); return; }
     if (d.type === "text") {
       const txt = prompt("Note text:", "");
       if (!txt) { repaint(); return setTool("cursor"); }
@@ -384,11 +387,16 @@ const DRAW = (() => {
     const m = mousePos(e);
     if (!m.inside) return;
     if (typeof REPLAY !== "undefined" && REPLAY.picking) return;   // replay start picker owns this click
-    if (tool !== "cursor") {
+    if (measured) { measured = null; repaint(); }
+    const measure = tool === "cursor" && e.shiftKey && !draft;     // as in TradingView
+    if (tool !== "cursor" || draft || measure) {
       e.stopPropagation(); e.preventDefault();
       const p = fromXY(m.x, m.y);
       if (!p) return;
-      if (!draft) {
+      if (measure) {
+        draft = { id: newId(), type: "range", temp: true, points: [{ ...p }, { ...p }], style: { width: 1, dash: 0 }, _stage: 1, _down: m };
+        repaint();
+      } else if (!draft) {
         const n = NPTS[tool];
         draft = { id: newId(), type: tool, points: Array(n === 3 ? 2 : n).fill(0).map(() => ({ ...p })), style: { ...(tool === "text" ? {} : { color: DEFAULT_COLOR[tool] || D.colors.up }), width: 1, dash: 0 }, locked: false, hidden: false };
         if (tool === "text") draft.style.fontSize = 13;
@@ -449,6 +457,12 @@ const DRAW = (() => {
       if (drag.moved) { undoStack.push(drag.before); redoStack = []; changed(); }
       drag = null;
     }
+  }
+  // right-click drops a measurement or a half-drawn shape; otherwise the browser menu opens as usual
+  function onContext(e) {
+    if (!draft && !measured) return;
+    e.stopPropagation(); e.preventDefault();
+    setTool("cursor");
   }
   function onDbl(e) {
     const m = mousePos(e), h = m.inside && tool === "cursor" ? hitAll(m) : null;
@@ -563,6 +577,7 @@ const DRAW = (() => {
     const el = $("chart");
     el.addEventListener("mousedown", onDown, true);
     el.addEventListener("dblclick", onDbl, true);
+    el.addEventListener("contextmenu", onContext, true);
     addEventListener("mousemove", onMove, true);
     addEventListener("mouseup", onUp, true);
     addEventListener("beforeunload", flush);
@@ -573,7 +588,7 @@ const DRAW = (() => {
       const mod = e.metaKey || e.ctrlKey;
       if (mod && e.code === "KeyZ") { e.preventDefault(); return e.shiftKey ? redo() : undo(); }
       if (mod && e.code === "KeyY") { e.preventDefault(); return redo(); }
-      if (e.key === "Escape") { if (draft || tool !== "cursor") setTool("cursor"); else if (selected) { selected = null; renderBar(); repaint(); } return; }
+      if (e.key === "Escape") { if (draft || measured || tool !== "cursor") setTool("cursor"); else if (selected) { selected = null; renderBar(); repaint(); } return; }
       if ((e.key === "Delete" || e.key === "Backspace") && selected) { e.preventDefault(); return remove(); }
       if (e.altKey && !mod) { const t = TOOLS.find((x) => x.code === e.code); if (t) { e.preventDefault(); setTool(t.id); } }
     });

@@ -295,7 +295,7 @@ function openHelp() {
     ["← / → · Space", "Replay: step back / forward · play or pause (while replay is on)"], ["Esc", "Cancel drawing · deselect · close dialog"],
     ...DRAW.TOOLS.filter((t) => t.code).map((t) => [`Alt+${t.code.slice(3)}`, t.label.replace(/ \(.*\)/, "")]),
     ["Del / ⌫", "Delete the selected drawing"], ["⌘/Ctrl+Z · ⌘/Ctrl+Shift+Z", "Undo · redo drawing changes"],
-    ["Shift while drawing", "Keep a line horizontal"], ["Double-click a note", "Edit its text"],
+    ["Shift+click", "Measure price, % and bars"], ["Right-click", "Cancel a measurement or half-drawn shape"], ["Shift while drawing", "Keep a line horizontal"], ["Double-click a note", "Edit its text"],
   ];
   const { box } = openDialog("Keyboard shortcuts", "", { wide: true });
   let capturing = null;

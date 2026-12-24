@@ -53,6 +53,7 @@ and indicator dialogs brings the design back.
   Press `?`, or use *Chart settings → Customize keyboard shortcuts…*, to add, remove or reassign keys. Your choices are saved.
   Defaults: `↑` `↓`/`Space` previous/next symbol, `D` `W` `M` timeframe, `I` indicators, `,` settings, `R` replay, `S` snapshot,
   `F` focus, `G` go to date, `L` watchlist, `T` trades table, `A` choose watchlists, `/` search.
+  `Shift`+click measures price, % and bars; right-click cancels it.
 - **Focus mode** (`F`) hides the sidebar and trade panel. The trades table can also be hidden on its own (`T`).
 
 ### Trade review and workflow
