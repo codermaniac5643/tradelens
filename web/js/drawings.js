@@ -22,9 +22,10 @@ const DRAW = (() => {
     { id: "text", n: 1, label: "Text note (Alt+N)", code: "KeyN", icon: I('<path d="M5 5h10M10 5v11"/>', 'stroke-width="1.8"') },
   ];
   const NPTS = Object.fromEntries(TOOLS.filter((t) => t.n).map((t) => [t.id, t.n]));
-  const FIB = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618];
-  const FIB_COLORS = ["#787b86", "#f23645", "#ff9800", "#4caf50", "#089981", "#00bcd4", "#787b86", "#2962ff"];
-  const DEFAULT_COLOR = { fib: "#787b86", range: "#2962ff", rect: "#2962ff", channel: "#2962ff" };
+  // Retracement levels from Robert Roy's "Fibonacci: The Secrets Revealed" (negative ones are targets past the
+  // second point), plus 1.618.
+  const FIB = [-1, -0.618, -0.382, -0.272, 0, 0.236, 0.382, 0.5, 0.618, 0.764, 1, 1.618];
+  const DEFAULT_COLOR = { range: "#2962ff", rect: "#2962ff", channel: "#2962ff" };
 
   let list = [], key = null, tool = "cursor", magnet = false, hideAll = false, onChange = null;
   let selected = null, draft = null, drag = null, hoverId = null;
@@ -74,7 +75,7 @@ const DRAW = (() => {
 
   // ---------- geometry ----------
   const st = (d) => d.style || {};
-  const colorOf = (d) => st(d).color || (d.type === "text" ? themeColors().fg : DEFAULT_COLOR[d.type] || D.colors.up);
+  const colorOf = (d) => (d.type === "fib" && st(d).color === "#787b86" ? null : st(d).color) || (d.type === "text" || d.type === "fib" ? themeColors().fg : DEFAULT_COLOR[d.type] || D.colors.up);
   const withAlpha = (hex, a) => hex.slice(0, 7) + Math.round(a * 255).toString(16).padStart(2, "0");
   function extend(a, b, left, right, W, H) {
     const dx = b.x - a.x, dy = b.y - a.y;
@@ -90,7 +91,7 @@ const DRAW = (() => {
   const lineExt = (d) => ({ left: d.type === "extended" || !!st(d).extendLeft, right: d.type === "ray" || d.type === "extended" || !!st(d).extendRight });
   function fibLevels(d, pts) {
     const [A, B] = d.points;
-    return (st(d).levels || FIB).map((lv, i) => ({ lv, k: FIB.includes(lv) ? FIB.indexOf(lv) : i % FIB_COLORS.length, price: B.p + (A.p - B.p) * lv, y: S.main.priceToCoordinate(B.p + (A.p - B.p) * lv) })).filter((x) => x.y !== null);
+    return (st(d).levels || FIB).map((lv) => ({ lv, price: B.p + (A.p - B.p) * lv, y: S.main.priceToCoordinate(B.p + (A.p - B.p) * lv) })).filter((x) => x.y !== null);
   }
   function savedFibLevels() {
     try { const v = JSON.parse(localStorage.getItem("chart.fibLevels")); return Array.isArray(v) && v.length ? v : null; }
@@ -181,13 +182,9 @@ const DRAW = (() => {
       case "fib": {
         const x0 = Math.min(pts[0].x, pts[1].x), x1 = st(d).extendRight ? W : Math.max(pts[0].x, pts[1].x);
         const lv = fibLevels(d, pts);
-        for (let k = 0; k < lv.length - 1; k++) {
-          ctx.fillStyle = withAlpha(FIB_COLORS[lv[k].k], 0.07);
-          ctx.fillRect(x0, Math.min(lv[k].y, lv[k + 1].y), x1 - x0, Math.abs(lv[k + 1].y - lv[k].y));
-        }
         for (const l of lv) {
-          ctx.strokeStyle = st(d).color || FIB_COLORS[l.k]; line(ctx, { x: x0, y: l.y }, { x: x1, y: l.y });
-          label(ctx, `${l.lv} (${priceText(l.price)})`, x0 - 4, l.y, st(d).color || FIB_COLORS[l.k], "right");
+          ctx.strokeStyle = c; line(ctx, { x: x0, y: l.y }, { x: x1, y: l.y });
+          label(ctx, `${l.lv} (${priceText(l.price)})`, x0 - 4, l.y, c, "right");
         }
         ctx.strokeStyle = c; ctx.setLineDash([3, 3]); line(ctx, pts[0], pts[1]);
         break;
@@ -398,7 +395,7 @@ const DRAW = (() => {
         repaint();
       } else if (!draft) {
         const n = NPTS[tool];
-        draft = { id: newId(), type: tool, points: Array(n === 3 ? 2 : n).fill(0).map(() => ({ ...p })), style: { ...(tool === "text" ? {} : { color: DEFAULT_COLOR[tool] || D.colors.up }), width: 1, dash: 0 }, locked: false, hidden: false };
+        draft = { id: newId(), type: tool, points: Array(n === 3 ? 2 : n).fill(0).map(() => ({ ...p })), style: { ...(tool === "text" || tool === "fib" ? {} : { color: DEFAULT_COLOR[tool] || D.colors.up }), width: 1, dash: 0 }, locked: false, hidden: false };
         if (tool === "text") draft.style.fontSize = 13;
         if (tool === "fib" && savedFibLevels()) draft.style.levels = savedFibLevels();
         if (n === 1) return finishDraft();
